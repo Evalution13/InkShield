@@ -39,9 +39,9 @@ nav a:hover, .footer a:hover { text-decoration: underline; }
 .primary { background: var(--accent); color: var(--white); }
 .primary:hover { background: #103e2d; color: var(--white); }
 .outline:hover { background: #e6ebde; }
-.hero-result { padding: clamp(1.3rem, 3.3vw, 2.2rem); border: 1px solid #ccd7c6; border-radius: 12px; background: #e9eee2; }
+.hero-result { container-type: inline-size; padding: clamp(1.3rem, 3.3vw, 2.2rem); border: 1px solid #ccd7c6; border-radius: 12px; background: #e9eee2; }
 .metric-title { margin: 0 0 .3rem; font-weight: 700; }
-.metric-main { margin: 0; white-space: nowrap; font: 400 clamp(2.5rem, 5.8vw, 4.9rem)/1.15 var(--serif); letter-spacing: -.04em; }
+.metric-main { margin: 0; white-space: nowrap; font: 400 clamp(1.65rem, 12cqi, 3.6rem)/1.15 var(--serif); letter-spacing: -.04em; }
 .metric-main span { font-size: .64em; }
 .metric-main .arrow { color: var(--accent); }
 .metric-note { margin: .4rem 0 1.15rem; font-size: .89rem; color: var(--muted); }
