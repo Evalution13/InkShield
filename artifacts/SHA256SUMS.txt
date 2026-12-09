@@ -1,0 +1,1 @@
+739c4ad57d3311323a1d2cbfddb4e058421e2b2d9ae37a12cc5f9937dbcc34b4  table1_exact_inputs.zip

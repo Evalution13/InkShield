@@ -1,0 +1,2 @@
+method,num_writers,valid_writers,total_gen,total_real,mean_writer_hwd,median_writer_hwd,worst10_writer_hwd,mean_writer_fid_crop64,median_writer_fid_crop64,worst10_writer_fid_crop64,mean_writer_kid_crop64,mean_writer_bfid,mean_writer_bkid,mean_ink_ratio,mean_blank_rate,mean_bad_geometry_rate
+clean_onedm,161,161,12880,25432,1.8616707199108526,1.8179209232330322,2.705463507596184,123.42578123760241,119.67915437857118,157.4832853537544,0.03692417192885659,73.1249928548503,0.015312744563125825,0.17198663783193313,0.0,0.0

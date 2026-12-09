@@ -1,0 +1,2 @@
+method,num_images,num_writers,num_missing,cer_mean,cer_median,wer_mean,wer_median,exact_match_rate,valid_ocr_rate,empty_pred_rate
+P95_stealth_tau005,12880,161,0,0.17395648476782127,0.0,0.4934782608695652,0.0,0.5251552795031056,0.9135869565217392,0.0

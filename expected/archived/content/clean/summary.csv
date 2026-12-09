@@ -1,0 +1,2 @@
+method,num_images,num_writers,num_missing,cer_mean,cer_median,wer_mean,wer_median,exact_match_rate,valid_ocr_rate,empty_pred_rate
+clean_onedm,12880,161,0,0.15505268411712592,0.0,0.4380434782608696,0.0,0.5710403726708074,0.9263198757763975,0.0

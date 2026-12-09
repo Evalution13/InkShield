@@ -1,0 +1,2 @@
+method,num_writers,valid_writers,total_gen,total_real,mean_writer_hwd,median_writer_hwd,worst10_writer_hwd,mean_writer_fid_crop64,median_writer_fid_crop64,worst10_writer_fid_crop64,mean_writer_kid_crop64,mean_writer_bfid,mean_writer_bkid,mean_ink_ratio,mean_blank_rate,mean_bad_geometry_rate
+P95_stealth_tau005,161,161,12880,25432,2.1569222219242072,2.031252145767212,3.1865963374867157,137.17147625688492,132.5799224953338,186.51850309352625,0.054187879448214536,82.40324929959777,0.023961284864674984,0.146094707408906,0.0,0.0

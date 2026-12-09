@@ -1,0 +1,2 @@
+method,num_images,num_writers,mask_mode,attack_psnr,attack_ssim,attack_lpips,attack_lpips_masked,linf,l2,l2_per_pixel,attack_mae,attack_mse,fg_abs,bg_abs,edge_abs,stroke_abs,fg_energy_ratio,bg_energy_ratio,edge_energy_ratio,stroke_energy_ratio,mask_coverage
+P95_stealth_tau005,161,161,edge,33.43655093412222,0.9856263717509205,0.0077943694387325405,0.006242328071793229,0.0627451241016388,2.519062263625009,0.021558953816526432,0.009909652624718891,0.0004766926685310553,0.03762075538683382,0.0,0.03837351193246634,0.0,1.0,0.0,1.0,0.0,0.2606672952356546

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="InkShield 是一种在公开手写参考图之前保护作者书写风格的方法。查看论文、方案图与表 1 复现结果。">
+  <meta name="theme-color" content="#f8f6ef">
+  <title>InkShield · 手写风格保护</title>
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="./" aria-label="InkShield 首页"><span class="mark" aria-hidden="true"></span> InkShield</a>
+      <nav aria-label="项目导航">
+        <a href="#method">方法</a><a href="#results">结果</a><a href="#reproduce">复现</a><a href="https://github.com/Evalution13/InkShield">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="hero" aria-labelledby="title">
+      <div class="hero-copy">
+        <h1 id="title">InkShield</h1>
+        <p class="paper-title" lang="en">Writing Style Protection Against Unauthorized Handwriting Mimicry</p>
+        <p class="authors" lang="en">Jian Xiong, Wenbo Jiang, Zihan Wang, Rui Zhang, Wenshu Fan, Hongwei Li, Guowen Xu</p>
+        <p class="intro">在发布手写参考图前，InkShield 将保护扰动限制在笔画边缘，减少生成模型对原作者笔迹风格的模仿，同时保留参考图的视觉质量。</p>
+        <div class="actions">
+          <a class="button primary" href="https://arxiv.org/abs/2607.26976">阅读论文 ↗</a>
+          <a class="button outline" href="https://github.com/Evalution13/InkShield">查看代码 ↗</a>
+        </div>
+      </div>
+      <aside class="hero-result" aria-label="论文表 1 的主要结果">
+        <p class="metric-title">作者风格检索率</p>
+        <p class="metric-main">36.52<span>%</span> <span class="arrow" aria-label="降至">→</span> 8.79<span>%</span></p>
+        <p class="metric-note">One-DM 上两位独立评估器的平均 Top-5，数值越低表示原作者风格越难被检索到。</p>
+        <div class="metric-bars" aria-hidden="true">
+          <div><span>Clean</span><i class="bar clean"></i></div>
+          <div><span>InkShield</span><i class="bar protected"></i></div>
+        </div>
+        <div class="sample"><span><strong>161</strong> 位作者</span><span><strong>12,880</strong> 张查询图 / 组</span></div>
+      </aside>
+    </section>
+
+    <section class="section method" id="method">
+      <div class="section-head">
+        <div><h2>方案概览</h2><p>选择远端诱饵作者，用冻结的生成替代模型优化扰动，并将更新限制在笔画边缘。</p></div>
+        <a class="small-link" href="assets/inkshield-method.pdf">原始方案图 PDF ↗</a>
+      </div>
+      <figure>
+        <a class="figure-link" href="assets/inkshield-method.pdf"><img src="assets/inkshield-method.png" width="1957" height="468" alt="InkShield 方案图。左侧是作者的公开笔迹参考，中间展示诱饵选择、笔画边缘掩膜和冻结替代模型优化，右侧比较 Clean 与 InkShield 条件下的生成结果。"></a>
+        <figcaption>InkShield 方法流程。点击图像可查看矢量 PDF。</figcaption>
+      </figure>
+      <dl class="steps">
+        <div><dt>诱饵作者选择</dt><dd>基于高频和低频风格距离选取 P95 候选，为笔迹风格的偏移提供目标。</dd></div>
+        <div><dt>笔画边缘约束</dt><dd>在边缘掩膜内优化扰动，减少空白背景区域中的可见变化。</dd></div>
+        <div><dt>生成约束</dt><dd>使用冻结的 One-DM 替代模型和缓存生成内容优化受保护参考图。</dd></div>
+      </dl>
+    </section>
+
+    <section class="section" id="results">
+      <div class="section-head"><div><h2>表 1 复现</h2><p>One-DM · IAM OOV-U · 每位作者 80 个词。Top-1 / Top-5 表示原作者检索率。</p></div></div>
+      <h3>历史产物复算</h3>
+      <p>服务器使用发布包的默认入口重评估历史产物。两行合计 19 个数值在论文报告精度下全部一致。</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="历史产物复算数据表">
+        <table>
+          <thead><tr><th scope="col">方法</th><th scope="col">ResNet50 Top-1 / Top-5 ↓</th><th scope="col">DeepWriter Top-1 / Top-5 ↓</th><th scope="col">CER ↓</th><th scope="col">HWD ↓</th><th scope="col">FID ↓</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Clean</th><td>13.20% / 38.73%</td><td>10.68% / 34.31%</td><td>15.51%</td><td>1.862</td><td>123.43</td></tr>
+            <tr class="ink-row"><th scope="row">InkShield</th><td>2.12% / 9.21%</td><td>1.93% / 8.37%</td><td>17.40%</td><td>2.157</td><td>137.17</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <dl class="stealth" aria-label="InkShield 的历史复算隐蔽性指标">
+        <div><dt>LPIPS ↓</dt><dd>0.0078</dd></div><div><dt>PSNR ↑</dt><dd>33.44 dB</dd></div><div><dt>SSIM ↑</dt><dd>0.9856</dd></div><div><dt>BgAbs ↓</dt><dd>0.0000</dd></div><div><dt>BgE ↓</dt><dd>0.00%</dd></div>
+      </dl>
+
+      <h3>全量新生成</h3>
+      <p>两组各生成 12,880 张图，已核对每个作者–词条路径及逐图解码。</p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="全量新生成数据表">
+        <table>
+          <thead><tr><th scope="col">方法</th><th scope="col">ResNet50 Top-1 / Top-5 ↓</th><th scope="col">DeepWriter Top-1 / Top-5 ↓</th><th scope="col">CER ↓</th><th scope="col">HWD ↓</th><th scope="col">FID ↓</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Clean</th><td>13.27% / 38.75%</td><td>10.71% / 34.31%</td><td>15.52%</td><td>1.862</td><td>123.44</td></tr>
+            <tr class="ink-row"><th scope="row">InkShield</th><td>2.37% / 9.70%</td><td>2.00% / 8.91%</td><td>17.48%</td><td>2.117</td><td>136.60</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="section reproduce" id="reproduce">
+      <div class="section-head"><div><h2>复现实验</h2><p>仓库提供 Clean 与 InkShield P95 的入口、清单、作者分类器权重，以及用于重评估的历史产物。</p></div></div>
+      <div class="paths">
+        <div><h3>复算历史产物</h3><p>下载 IAM64-new 和评估模型，恢复归档后使用 <code>evaluate</code> 重算结果。</p></div>
+        <div><h3>重新生成</h3><p>准备 One-DM、预计算 Laplace 条件和 VAE。可用 2 位作者 × 4 个词走通各阶段，再运行完整实验。</p></div>
+      </div>
+      <a class="button primary" href="https://github.com/Evalution13/InkShield#快速开始">查看安装与运行 ↗</a>
+    </section>
+
+    <section class="section citation" id="citation">
+      <div class="section-head"><h2>引用</h2><a class="small-link" href="https://doi.org/10.48550/arXiv.2607.26976">DOI ↗</a></div>
+      <pre><code>@article{xiong2026inkshield,
+  title   = {InkShield: Writing Style Protection Against Unauthorized Handwriting Mimicry},
+  author  = {Xiong, Jian and Jiang, Wenbo and Wang, Zihan and Zhang, Rui
+             and Fan, Wenshu and Li, Hongwei and Xu, Guowen},
+  journal = {arXiv preprint arXiv:2607.26976},
+  year    = {2026}
+}</code></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="shell footer-inner"><a class="brand" href="./"><span class="mark" aria-hidden="true"></span> InkShield</a><a href="https://arxiv.org/abs/2607.26976">arXiv:2607.26976 ↗</a></div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,22 @@
+method: inkshield_p95
+decoy_pool:
+  target_slot: far_p95
+  prototype_low_weight: 2.0
+  prototype_high_weight: 1.0
+protection:
+  mask_mode: edge
+  steps: 80
+  epsilon: 0.06274509803921569  # 16/255
+  step_size: 0.00784313725490196  # 2/255
+  random_start: true
+  target_low_weight: 2.0
+  target_high_weight: 1.0
+  source_low_repel_weight: 0.5
+  source_high_repel_weight: 0.5
+  generation_weight: 3.0
+  pseudo_words: 4
+  lpips_weight: 1.0
+  lpips_tau: 0.005
+generation:
+  seed: 1001
+  words_manifest: manifests/oovu_words.txt

@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.pytest_cache/
+configs/*.local.env
+external/
+outputs/
+third_party/One-DM/data/
+*.log

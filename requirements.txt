@@ -1,0 +1,35 @@
+# 推荐 Linux x86_64、CPython 3.10。先按 README 安装 CUDA 版 PyTorch，再安装本文件。
+# 版本用于本发布包的单环境运行。论文历史运行使用独立的 One-DM 和 sapeval 环境。
+
+# 推理、模型和预训练权重
+torch==2.1.0
+torchvision==0.16.0
+diffusers==0.27.2
+transformers==4.46.3
+accelerate==0.34.2
+huggingface-hub==0.25.2
+safetensors==0.4.5
+tokenizers==0.20.3
+sentencepiece==0.2.0
+lpips==0.1.4
+
+# One-DM 运行组件
+einops==0.8.0
+easydict==1.13
+lmdb==1.5.1
+omegaconf==2.3.0
+six==1.16.0
+PyYAML==6.0.2
+packaging==24.2
+tqdm==4.66.5
+
+# 图像读取、特征提取与指标
+Pillow==10.3.0
+numpy==1.24.4
+scipy==1.11.4
+scikit-image==0.25.2
+opencv-python-headless==4.8.1.78
+imageio==2.37.0
+networkx==3.3
+tifffile==2024.8.30
+lazy-loader==0.4

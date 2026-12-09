@@ -1,0 +1,2 @@
+eb64ecbfbdc86b063c92337c9233ad598044099f8f1de4a4ae342f786d1076d1  resnet50_iamtrain_to_test161.pt
+5552e58c71dfed26a3617bea777c3ae52dee95e13478fd02753fc3f02bfef46c  deepwriter_iam161_trainpre.pt
