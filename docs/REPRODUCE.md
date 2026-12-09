@@ -6,7 +6,7 @@ The release covers Clean and InkShield P95 on One-DM. Each condition evaluates 1
 2. To check the published numbers, follow [archived re-evaluation](../README.md#re-evaluate-the-archived-table-1-experiment). The archive provides generated outputs and protected reference differences. The restoration command checks the clean and restored reference hashes before evaluation.
 3. To generate new results from the models, follow [Quick Start](../README.md#quick-start). A smoke test with two writers and four words exercises generation, protection and evaluation. Use a different run name for the full experiment.
 
-The archived and fresh runs were tested on an independent server. The archived check matched all 19 reported values. The fresh run passed the expected path and image-decoding checks. The [reported results](../README.md#results) list each run separately.
+The archived and fresh runs were tested on an independent server. The archived check matched all 19 reported values. The fresh run passed the expected path and image-decoding checks. The [published metrics CSV](../expected/paper_table1.csv) is the reference for the archived check.
 
 ## Protocol details
 
