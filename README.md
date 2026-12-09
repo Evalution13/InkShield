@@ -6,7 +6,7 @@ Jian Xiong · Wenbo Jiang · Zihan Wang · Rui Zhang · Wenshu Fan · Hongwei Li
 
 [论文（arXiv）](https://arxiv.org/abs/2607.26976) · [项目主页](https://evalution13.github.io/InkShield/) · [方案图 PDF](docs/assets/inkshield-method.pdf) · [完整复现指南](docs/REPRODUCE.md)
 
-InkShield 在公开手写参考图前保护作者的书写风格。方法通过诱饵作者选择与冻结生成替代模型优化，使参考图上的保护扰动集中在笔画边缘，从而减少风格模仿并保留参考图的视觉质量。在 One-DM 的 IAM 实验中，两位独立评估器的平均 Top-5 作者检索率由 **36.52%** 降至 **8.79%**。
+InkShield 在公开手写参考图前保护作者的书写风格。方法通过诱饵作者选择与冻结生成替代模型优化，使参考图上的保护扰动集中在笔画边缘，从而减少风格模仿并保留参考图的视觉质量。在 One-DM 的 IAM 实验中，两个独立评估器的平均 Top-5 作者检索率由 **36.52%** 降至 **8.79%**。
 
 [![InkShield 方法流程](docs/assets/inkshield-method.png)](docs/assets/inkshield-method.pdf)
 

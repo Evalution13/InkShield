@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="InkShield 是一种在公开手写参考图之前保护作者书写风格的方法。查看论文、方案图与表 1 复现结果。">
-  <meta name="theme-color" content="#f8f6ef">
+  <meta name="theme-color" content="#ffffff">
   <title>InkShield · 手写风格保护</title>
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -12,7 +12,7 @@
   <a class="skip" href="#main">跳到正文</a>
   <header class="top">
     <div class="shell top-inner">
-      <a class="brand" href="./" aria-label="InkShield 首页"><span class="mark" aria-hidden="true"></span> InkShield</a>
+      <a class="brand" href="./" aria-label="InkShield 首页">InkShield</a>
       <nav aria-label="项目导航">
         <a href="#method">方法</a><a href="#results">结果</a><a href="#reproduce">复现</a><a href="https://github.com/Evalution13/InkShield">GitHub ↗</a>
       </nav>
@@ -21,26 +21,14 @@
 
   <main id="main" class="shell">
     <section class="hero" aria-labelledby="title">
-      <div class="hero-copy">
-        <h1 id="title">InkShield</h1>
-        <p class="paper-title" lang="en">Writing Style Protection Against Unauthorized Handwriting Mimicry</p>
-        <p class="authors" lang="en">Jian Xiong, Wenbo Jiang, Zihan Wang, Rui Zhang, Wenshu Fan, Hongwei Li, Guowen Xu</p>
-        <p class="intro">在发布手写参考图前，InkShield 将保护扰动限制在笔画边缘，减少生成模型对原作者笔迹风格的模仿，同时保留参考图的视觉质量。</p>
-        <div class="actions">
-          <a class="button primary" href="https://arxiv.org/abs/2607.26976">阅读论文 ↗</a>
-          <a class="button outline" href="https://github.com/Evalution13/InkShield">查看代码 ↗</a>
-        </div>
+      <h1 id="title" lang="en"><span>InkShield</span><span>Writing Style Protection Against Unauthorized Handwriting Mimicry</span></h1>
+      <p class="authors" lang="en">Jian Xiong, Wenbo Jiang, Zihan Wang, Rui Zhang, Wenshu Fan, Hongwei Li, Guowen Xu</p>
+      <div class="actions">
+        <a href="https://arxiv.org/abs/2607.26976">论文（arXiv）</a>
+        <a href="https://github.com/Evalution13/InkShield">GitHub 代码</a>
+        <a href="assets/inkshield-method.pdf">方案图 PDF</a>
       </div>
-      <aside class="hero-result" aria-label="论文表 1 的主要结果">
-        <p class="metric-title">作者风格检索率</p>
-        <p class="metric-main">36.52<span>%</span> <span class="arrow" aria-label="降至">→</span> 8.79<span>%</span></p>
-        <p class="metric-note">One-DM 上两位独立评估器的平均 Top-5，数值越低表示原作者风格越难被检索到。</p>
-        <div class="metric-bars" aria-hidden="true">
-          <div><span>Clean</span><i class="bar clean"></i></div>
-          <div><span>InkShield</span><i class="bar protected"></i></div>
-        </div>
-        <div class="sample"><span><strong>161</strong> 位作者</span><span><strong>12,880</strong> 张查询图 / 组</span></div>
-      </aside>
+      <p class="intro">在发布手写参考图前，InkShield 将保护扰动限制在笔画边缘，减少生成模型对原作者笔迹风格的模仿，同时保留参考图的视觉质量。</p>
     </section>
 
     <section class="section method" id="method">
@@ -95,7 +83,7 @@
         <div><h3>复算历史产物</h3><p>下载 IAM64-new 和评估模型，恢复归档后使用 <code>evaluate</code> 重算结果。</p></div>
         <div><h3>重新生成</h3><p>准备 One-DM、预计算 Laplace 条件和 VAE。可用 2 位作者 × 4 个词走通各阶段，再运行完整实验。</p></div>
       </div>
-      <a class="button primary" href="https://github.com/Evalution13/InkShield#快速开始">查看安装与运行 ↗</a>
+      <a class="small-link" href="https://github.com/Evalution13/InkShield#快速开始">查看安装与运行 ↗</a>
     </section>
 
     <section class="section citation" id="citation">
@@ -111,7 +99,7 @@
   </main>
 
   <footer class="footer">
-    <div class="shell footer-inner"><a class="brand" href="./"><span class="mark" aria-hidden="true"></span> InkShield</a><a href="https://arxiv.org/abs/2607.26976">arXiv:2607.26976 ↗</a></div>
+    <div class="shell footer-inner"><a class="brand" href="./">InkShield</a><a href="https://arxiv.org/abs/2607.26976">arXiv:2607.26976 ↗</a></div>
   </footer>
 </body>
 </html>
