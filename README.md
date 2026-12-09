@@ -1,6 +1,6 @@
 # InkShield: Writing Style Protection Against Unauthorized Handwriting Mimicry
 
-[![arXiv: 2607.26976](https://img.shields.io/badge/arXiv-2607.26976-b31b1b.svg)](https://arxiv.org/abs/2607.26976) [![License: See notices](https://img.shields.io/badge/License-See%20notices-e1ad0e.svg)](#license) [![Python 3.10](https://img.shields.io/badge/Python-3.10-3776ab.svg)](requirements.txt)
+[![arXiv: 2607.26976](https://img.shields.io/badge/arXiv-2607.26976-b31b1b.svg)](https://arxiv.org/abs/2607.26976) [![License: MIT](https://img.shields.io/badge/License-MIT-e1ad0e.svg)](LICENSE) [![Python 3.10](https://img.shields.io/badge/Python-3.10-3776ab.svg)](requirements.txt)
 
 ## Table of Contents
 
@@ -174,4 +174,4 @@ InkShield/
 
 ## License
 
-The bundled [One-DM code](third_party/One-DM/LICENSE) follows its upstream MIT license. Third-party datasets and model checkpoints are governed by their respective providers' terms (see [docs/ASSETS.md](docs/ASSETS.md)). This repository does not include a separate top-level license file for the InkShield code.
+The InkShield code is released under the [MIT License](LICENSE). The bundled [One-DM code](third_party/One-DM/LICENSE) retains its upstream MIT license, and third-party datasets and model checkpoints are governed by their respective providers' terms (see [docs/ASSETS.md](docs/ASSETS.md)).

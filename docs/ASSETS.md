@@ -74,4 +74,4 @@ LPIPS calibration weights are bundled with `lpips==0.1.4`.
 
 ## Licenses
 
-The bundled One-DM inference code retains its [upstream MIT license](../third_party/One-DM/LICENSE). Datasets and third-party model weights are governed by their respective providers' terms.
+The InkShield code is released under the [MIT License](../LICENSE). The bundled One-DM inference code retains its [upstream MIT license](../third_party/One-DM/LICENSE). Datasets and third-party model weights are governed by their respective providers' terms.
