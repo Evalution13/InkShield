@@ -1,5 +1,16 @@
-# 表 1 原始实验产物
+# Archived Experiment Inputs
 
-`table1_exact_inputs.zip` 由 Git LFS 保存。它包含两组原始生成图像，每组 12,880 张，以及 161 张保护参考的有符号灰度像素差和重建校验信息。使用 [README](../README.md) 的归档复算流程。历史 Clean 路径由原表 1 评估日志确认，InkShield 输出和扰动来自同一 P95 原始实验。
+`table1_exact_inputs.zip` is managed with Git LFS and provides a self-contained bundle for verifying evaluation metrics without re-running generation:
 
-`SHA256SUMS.txt` 可用于校验归档下载完整性。
+- Pre-generated handwritten word images (12,880 images per condition)
+- Signed grayscale pixel deltas and SHA-256 pixel checksums to reconstruct the 161 optimized reference images from your local IAM64 test images
+
+## Download and Verification
+
+```bash
+git lfs install
+git lfs pull
+(cd artifacts && sha256sum -c SHA256SUMS.txt)
+```
+
+Expected hashes are listed in [`SHA256SUMS.txt`](SHA256SUMS.txt). For step-by-step instructions to restore and evaluate the archive, see [Re-evaluating Archived Inputs](../docs/REPRODUCE.md#re-evaluating-archived-inputs).

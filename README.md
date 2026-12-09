@@ -16,21 +16,26 @@
 
 ## Overview
 
-InkShield studies how reference images influence handwriting style transfer. The repository provides the experiment workflow for preparing data and references, optimizing perturbations, generating handwritten words, and evaluating the outputs. The comparison below shows reference images, perturbation patterns, and generated words under different settings.
+InkShield protects personal handwriting styles against unauthorized style mimicry by optimizing handwritten reference images. This repository provides the complete experiment workflow: preparing data and model assets, building decoy writer pools, optimizing reference images, generating handwritten words, and evaluating the resulting outputs.
 
-![Comparison of reference images, perturbation patterns, and handwritten generations](figure/figure3.png)
+![Overview of InkShield reference images, perturbation patterns, and handwritten word generations](figure/figure3.png)
 
 ## Framework Architecture
 
-The framework ranks candidate writers by style distance and selects a decoy at a specified percentile. A frozen One-DM surrogate uses cached generations to guide the optimization. A stroke-edge mask restricts the update region, and the perturbation budget and perceptual penalty control how much the reference can change. The resulting reference images provide conditioning inputs for generation and are evaluated alongside their original counterparts.
+The InkShield pipeline consists of four stages:
 
-![InkShield framework showing writer selection, stroke-edge masking, and surrogate optimization](figure/figure2.png)
+1. **Decoy writer selection**: Ranks candidate writers by style distance from each source writer and selects a target decoy at a configured percentile.
+2. **Surrogate-guided optimization**: Uses a frozen One-DM surrogate together with cached word generations to guide updates to the reference image.
+3. **Stroke-edge masking**: Restricts perturbations to stroke boundaries while a perturbation budget and perceptual penalty keep visual changes small.
+4. **Generation and evaluation**: Conditions handwritten word generation on the reference images and evaluates writer similarity, visual stealth, text readability, and image quality.
+
+![InkShield framework architecture showing decoy writer selection, stroke-edge masking, and surrogate optimization](figure/figure2.png)
 
 ## Installation
 
-Use Linux x86-64, Python 3.10, Bash, a CUDA-capable GPU, and [Git LFS](https://git-lfs.com/). The example uses PyTorch wheels for CUDA 11.8.
+**Requirements**: Linux x86-64, Python 3.10, Bash, a CUDA-capable GPU, and [Git LFS](https://git-lfs.com/). The commands below use PyTorch wheels for CUDA 11.8.
 
-~~~bash
+```bash
 git lfs install
 git clone https://github.com/Evalution13/InkShield.git
 cd InkShield
@@ -42,98 +47,122 @@ python -m pip install --upgrade pip
 python -m pip install torch==2.1.0 torchvision==0.16.0 --index-url https://download.pytorch.org/whl/cu118
 python -m pip install -r requirements.txt
 python -m pip check
-~~~
+```
 
-1. Follow the [data and model guide](docs/ASSETS.md) to prepare the preprocessed IAM64 images, Laplace inputs, One-DM character data, and required model weights.
-2. Verify the evaluator checkpoints obtained through Git LFS.
+Then prepare the external assets and local configuration from the repository root:
 
-   ~~~bash
+1. Download and organize the IAM64 images, Laplace inputs, One-DM data files, and model checkpoints following the [data and model guide](docs/ASSETS.md).
+2. Verify the evaluator checkpoints fetched through Git LFS:
+
+   ```bash
    (cd weights && sha256sum -c SHA256SUMS.txt)
-   ~~~
+   ```
 
-3. Copy the [configuration template](configs/table1.env) and set the input and model paths for your machine. Run the following commands from the repository root.
+3. Copy the configuration template and set your local paths:
 
-   ~~~bash
+   ```bash
    cp configs/table1.env configs/table1.local.env
    export CONFIG=configs/table1.local.env
-   ~~~
+   ```
 
 ## Quick Start
 
-Start with the configuration included in the repository. Use a separate `RUN_ID` for each run.
+Run all commands from the repository root with `CONFIG=configs/table1.local.env` set. Use a unique `RUN_ID` for each run.
 
-1. Check that the data manifests, reference inputs, and model paths are available.
+1. **Verify assets and manifests**:
 
-   ~~~bash
+   ```bash
    CARD=0 bash scripts/run_main.sh preflight
-   ~~~
+   ```
 
-2. Run a small end-to-end check with two writers and four words.
+2. **Run a quick smoke test** (2 writers, 4 words):
 
-   ~~~bash
+   ```bash
    RUN_ID=smoke CARD=0 LIMIT_WRITERS=2 LIMIT_WORDS=4 \
      bash scripts/run_main.sh reproduce
-   ~~~
+   ```
 
-3. Run the full protocol with the configured manifests. The runner executes generation, reference optimization, and evaluation in dependency order.
+3. **Run the full end-to-end pipeline** (161 writers, 80 words):
 
-   ~~~bash
+   ```bash
    RUN_ID=full_run CARD=0 bash scripts/run_main.sh reproduce
-   ~~~
+   ```
 
-The default output directory is `outputs/<RUN_ID>/`. It contains generated images, reference outputs, evaluation files, stage logs, and an environment record. The runner also writes a summary CSV named `table1.csv`.
+All outputs are written to `outputs/<RUN_ID>/`, including generated images, optimized references, evaluation summaries, stage logs, an environment snapshot (`environment.txt`), and a summary CSV (`table1.csv`).
+
+### Running Individual Stages
+
+Each stage can also be executed independently:
+
+| Stage | Script | Purpose |
+| --- | --- | --- |
+| Decoy pool | [`scripts/build_target_pool.sh`](scripts/build_target_pool.sh) | Build a writer decoy pool from style prototypes |
+| Reference optimization | [`scripts/run_protection.sh`](scripts/run_protection.sh) | Optimize reference images with stroke-edge masking |
+| Word generation | [`scripts/run_generation.sh`](scripts/run_generation.sh) | Generate handwritten words with One-DM |
+| Evaluation | [`scripts/run_evaluation.sh`](scripts/run_evaluation.sh) | Run all four evaluation suites |
+
+For detailed reproduction steps—including restoring and re-evaluating archived inputs—see the [reproduction guide](docs/REPRODUCE.md).
 
 ## Evaluation
 
-The end-to-end runner evaluates the generated images and reference pairs automatically. To run evaluation separately, set `CLEAN_GEN_DIR` and `PROTECTED_GEN_DIR` to the generated image directories and `PROTECTED_REF_ROOT` to the corresponding reference directory. Generated images use the `<writer>/<word>.png` layout. The repository provides a [step-by-step guide](docs/REPRODUCE.md) for preparing archived inputs and checking the summary.
+The end-to-end pipeline runs all evaluation metrics automatically. To run the evaluation stage alone on existing outputs (using the `<writer>/<word>.png` layout), point your configuration to the generated and reference directories and run:
 
-~~~bash
+```bash
 RUN_ID=evaluation_run CARD=0 bash scripts/run_main.sh evaluate
-~~~
+```
 
-| Output directory | Metrics | Evaluation procedure |
+| Output directory | Metrics | Description |
 | --- | --- | --- |
-| `evaluation/mimicry/` | ResNet50 and DeepWriter Top-1 / Top-5 | Retrieve the source writer using a gallery of five real references per writer. Average retrieval rates across writers. |
-| `evaluation/stealth/` | LPIPS, PSNR, SSIM, BgAbs, BgE | Compare each reference image with its optimized counterpart and measure changes in the background. |
-| `evaluation/content/` | Character error rate (CER) | Recognize generated words with TrOCR and compare the predictions with the expected text. |
-| `evaluation/quality/` | Handwriting Distance (HWD), FID | Compare generated images with real IAM images per writer, then average across writers. |
+| `evaluation/mimicry/` | ResNet50 and DeepWriter Top-1 / Top-5 | Writer retrieval against a five-image gallery per writer, averaged across writers. |
+| `evaluation/stealth/` | LPIPS, PSNR, SSIM, BgAbs, BgE | Visual similarity and background perturbation between original and optimized reference images. |
+| `evaluation/content/` | Character Error Rate (CER) | Text recognition accuracy on generated words using TrOCR. |
+| `evaluation/quality/` | Handwriting Distance (HWD), FID | Per-writer visual quality compared against real IAM images, averaged across writers. |
 
-The [evaluation CLI](inkshield/evaluation/cli.py) also exposes the individual metrics. Run `python -m inkshield.evaluation.cli --help` for available commands.
+To evaluate custom directories or run a single metric suite (`mimicry`, `stealth`, `content`, or `quality`), use the [evaluation CLI](inkshield/evaluation/cli.py):
+
+```bash
+python -m inkshield.evaluation.cli --help
+```
 
 ## Configuration
 
-Set local data and model paths in `configs/table1.local.env`. Keep the reference manifests, evaluation gallery, and word list fixed when comparing runs. The [manifest guide](manifests/README.md) explains how these inputs were constructed.
+Configure local asset paths and runtime options in `configs/table1.local.env`:
 
-| Setting | Purpose |
+| Variable | Purpose |
 | --- | --- |
-| `DATA_ROOT`, `CLEAN_LAPLACE_ROOT` | Preprocessed IAM64 images and the precomputed Laplace reference directory. |
-| `INKSHIELD_ONEDM_ROOT`, `ONE_DM_CHECKPOINT`, `STABLE_DIFFUSION_PATH` | One-DM code and character data, generator checkpoint, and VAE path. |
-| `RESNET50_CHECKPOINT`, `DEEPWRITER_CHECKPOINT` | Writer evaluator checkpoints. |
-| `TROCR_PATH`, `HWD_WEIGHTS`, `INCEPTION_WEIGHTS` | Text recognition and image quality model paths. |
-| `RUN_ID`, `OUTPUT_ROOT`, `CARD` | Run identifier, output location, and visible GPU. |
-| `LIMIT_WRITERS`, `LIMIT_WORDS` | Dataset subset sizes for a small end-to-end check. |
-| `ONEDM_SEED`, `ONEDM_WORKERS`, `QUALITY_BATCH_SIZE` | Generation seed, data-loading workers, and quality-evaluation batch size. |
+| `DATA_ROOT`, `CLEAN_LAPLACE_ROOT` | Preprocessed IAM64 images and precomputed Laplace inputs |
+| `INKSHIELD_ONEDM_ROOT`, `ONE_DM_CHECKPOINT`, `STABLE_DIFFUSION_PATH` | One-DM code/data directory, generator checkpoint, and Stable Diffusion v1.5 VAE |
+| `RESNET50_CHECKPOINT`, `DEEPWRITER_CHECKPOINT` | Writer retrieval evaluator checkpoints |
+| `TROCR_PATH`, `HWD_WEIGHTS`, `INCEPTION_WEIGHTS` | TrOCR, VGG16 (HWD), and Inception (FID) model paths |
+| `RUN_ID`, `OUTPUT_ROOT`, `DEVICE`, `CARD` | Run name, output directory, compute device, and GPU index |
+| `LIMIT_WRITERS`, `LIMIT_WORDS` | Subset sizes for quick smoke tests (defaults: `161` and `80`) |
+| `ONEDM_SEED`, `ONEDM_WORKERS`, `QUALITY_BATCH_SIZE` | Random seed, data loader workers, and quality-evaluation batch size |
+| `CLEAN_GEN_DIR`, `PROTECTED_GEN_DIR`, `PROTECTED_REF_ROOT` | Optional input paths when running `evaluate` mode on pre-generated outputs |
 
-The scripts under [`scripts/`](scripts/) provide per-stage entry points for [candidate pool construction](scripts/build_target_pool.sh), [reference optimization](scripts/run_protection.sh), [generation](scripts/run_generation.sh), and [evaluation](scripts/run_evaluation.sh). Generator architecture settings are in [`configs/onedm_iam64.yaml`](configs/onedm_iam64.yaml), and the optimization arguments are in the reference optimization script.
+Additional configuration references:
+
+- **One-DM architecture**: [`configs/onedm_iam64.yaml`](configs/onedm_iam64.yaml)
+- **Optimization hyperparameters**: [`configs/inkshield_p95.yaml`](configs/inkshield_p95.yaml) and [`scripts/run_protection.sh`](scripts/run_protection.sh)
+- **Dataset and evaluation manifests**: [`manifests/README.md`](manifests/README.md)
 
 ## Project Structure
 
-~~~text
+```text
 InkShield/
-├── inkshield/    # Reference optimization, generation, and evaluation
-├── scripts/      # End-to-end and per-stage commands
-├── configs/      # Runtime and model configuration
-├── manifests/    # References, gallery, word list, and candidate assignments
-├── weights/      # Writer evaluator checkpoints
-├── artifacts/    # Archived experiment outputs
-├── expected/     # Reference metrics for verification
-├── figure/       # Project figures and source PDFs
-└── docs/         # Data preparation and reproduction guides
-~~~
+├── inkshield/    # Reference optimization, word generation, and evaluation modules
+├── scripts/      # End-to-end and per-stage shell scripts
+├── configs/      # Runtime templates and model configurations
+├── manifests/    # Reference, gallery, word list, and decoy pool manifests
+├── weights/      # Writer evaluator checkpoints (Git LFS)
+├── artifacts/    # Archived experiment inputs (Git LFS)
+├── expected/     # Reference metric summaries for verification
+├── figure/       # Paper figures (PNG and source PDFs)
+└── docs/         # Asset preparation and reproduction guides
+```
 
 ## Citation
 
-~~~bibtex
+```bibtex
 @article{xiong2026inkshield,
   title   = {InkShield: Writing Style Protection Against Unauthorized Handwriting Mimicry},
   author  = {Xiong, Jian and Jiang, Wenbo and Wang, Zihan and Zhang, Rui
@@ -141,8 +170,8 @@ InkShield/
   journal = {arXiv preprint arXiv:2607.26976},
   year    = {2026}
 }
-~~~
+```
 
 ## License
 
-The bundled [One-DM code](third_party/One-DM/LICENSE) is distributed under its upstream MIT license. Third-party data and model weights are subject to their respective providers’ terms. See the [asset guide](docs/ASSETS.md) for details. The repository currently has no top-level license declaration for the InkShield code.
+The bundled [One-DM code](third_party/One-DM/LICENSE) follows its upstream MIT license. Third-party datasets and model checkpoints are governed by their respective providers' terms (see [docs/ASSETS.md](docs/ASSETS.md)). This repository does not include a separate top-level license file for the InkShield code.
