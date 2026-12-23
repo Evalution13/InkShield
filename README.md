@@ -18,7 +18,7 @@
 
 InkShield protects personal handwriting styles against unauthorized style mimicry by optimizing handwritten reference images. This repository provides the complete experiment workflow: preparing data and model assets, building decoy writer pools, optimizing reference images, generating handwritten words, and evaluating the resulting outputs.
 
-![Overview of InkShield reference images, perturbation patterns, and handwritten word generations](figure/figure3.png)
+![Overview of reference images, perturbation maps (shared linear scale across the five protection methods), and handwritten word generations](figure/figure3.png)
 
 ## Framework Architecture
 
