@@ -72,6 +72,10 @@ def activations(files, model, batch_size, dims, device, preprocess):
     return pred_arr
 
 
+class InsufficientFIDFeatures(ValueError):
+    pass
+
+
 def fid_from_centered_features(act_a, act_b):
     """Evaluate the covariance term from the singular values of the cross-product."""
     a = np.asarray(act_a, dtype=np.float64)
@@ -86,9 +90,11 @@ def fid_from_centered_features(act_a, act_b):
 
 
 def fid(act_a, act_b, eps=1e-6):
+    if min(len(act_a), len(act_b)) < 2:
+        raise InsufficientFIDFeatures(f"FID requires at least two valid features per set, got {len(act_a)} and {len(act_b)}")
     # With fewer observations than features, the centered covariance is singular.
     # The equivalent feature-space SVD avoids forming a large, singular product.
-    if 1 < min(len(act_a), len(act_b)) < act_a.shape[1] + 1:
+    if min(len(act_a), len(act_b)) < act_a.shape[1] + 1:
         return fid_from_centered_features(act_a, act_b)
 
     mu_a = np.atleast_1d(np.mean(act_a, axis=0))

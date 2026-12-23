@@ -112,7 +112,7 @@ def use_subset(refs, gallery, targets, words, writers_limit, words_limit, output
     (output / WORDS).write_text("\n".join(words) + "\n", encoding="utf-8")
 
 
-def check_images(root, refs, words, writer_limit, word_limit):
+def check_images(root, refs, words, writer_limit, word_limit, decode=False):
     expected = {f"{r['writer']}/{word}.png" for r in refs[:writer_limit] for word in words[:word_limit]}
     present = {path.relative_to(root).as_posix() for path in root.rglob("*.png") if path.is_file()}
     missing, excess = sorted(expected - present), sorted(present - expected)
@@ -122,7 +122,82 @@ def check_images(root, refs, words, writer_limit, word_limit):
             f"{len(missing)} missing ({', '.join(missing[:3])}), "
             f"{len(excess)} unexpected ({', '.join(excess[:3])})"
         )
-    print(f"{root}: {len(expected)} query paths passed")
+    if decode:
+        from inkshield.evaluation.common.image_io import require_decodable
+
+        for relative in sorted(expected):
+            require_decodable(root / relative)
+    unit = "decoded query images" if decode else "query paths"
+    print(f"{root}: {len(expected)} {unit} passed")
+
+
+def check_coverage_keys(rows, expected, label, path_key="relative_path"):
+    keys = set()
+    for row in rows:
+        path = row[path_key]
+        parts = PurePosixPath(path).parts
+        if not parts or row["writer"] != parts[0]:
+            raise ValueError(f"{label}: writer mismatch for {path}")
+        if path in keys:
+            raise ValueError(f"{label}: duplicate evaluated image {path}")
+        keys.add(path)
+    if keys != expected:
+        raise ValueError(
+            f"{label}: wrong evaluated image keys; "
+            f"missing {sorted(expected - keys)[:3]}, unexpected {sorted(keys - expected)[:3]}"
+        )
+
+
+def check_evaluation_coverage(evaluation, refs, words):
+    writers = {row["writer"] for row in refs}
+    queries = {f"{writer}/{word}.png" for writer in writers for word in words}
+    references = {row["relative_path"] for row in refs}
+    stealth = evaluation / "stealth/inkshield"
+    check_coverage_keys(read_csv(stealth / "per_image_stealth.csv"), references, "stealth")
+    stealth_summary = read_csv(stealth / "summary.csv")[0]
+    if int(stealth_summary["num_images"]) != len(references) or int(stealth_summary["num_writers"]) != len(writers):
+        raise ValueError("stealth: incomplete summary coverage")
+    for name in ("supervised_cnn", "deepwriter"):
+        folder = evaluation / "mimicry" / name
+        rows = read_csv(folder / "per_image_metrics.csv")
+        summary = read_csv(folder / "summary.csv")[0]
+        for mode in ("clean", "protected"):
+            check_coverage_keys([r for r in rows if r["mode"] == mode], queries, f"{name}/{mode}", "image")
+            if int(summary[f"{mode}_writers"]) != len(writers):
+                raise ValueError(f"{name}/{mode}: incomplete summary coverage")
+        if len(rows) != 2 * len(queries) or int(summary["per_image_rows"]) != len(rows):
+            raise ValueError(f"{name}: unexpected retrieval row count")
+    real_references = {}
+    for folder in ("clean", "inkshield"):
+        content = evaluation / "content" / folder
+        check_coverage_keys(read_csv(content / "per_image_content.csv"), queries, f"OCR/{folder}")
+        content_summary = read_csv(content / "summary.csv")[0]
+        if (int(content_summary["num_images"]) != len(queries)
+                or int(content_summary["num_writers"]) != len(writers)
+                or int(content_summary["num_missing"]) != 0):
+            raise ValueError(f"OCR/{folder}: incomplete summary coverage")
+
+        quality = evaluation / "quality" / folder
+        check_coverage_keys(read_csv(quality / "per_image_shape.csv"), queries, f"quality/{folder}")
+        rows = read_csv(quality / "per_writer_quality.csv")
+        if len(rows) != len(writers) or {row["writer"] for row in rows} != writers:
+            raise ValueError(f"quality/{folder}: wrong evaluated writer keys")
+        for row in rows:
+            if (row["status"] != "ok" or int(row["num_gen"]) != len(words) or int(row["num_real"]) < 2
+                    or not re.fullmatch(r"[0-9a-f]{64}", row["real_sha256"])):
+                raise ValueError(f"quality/{folder}: incomplete coverage for writer {row['writer']}")
+            metric(row, "writer_hwd", 3)
+            metric(row, "writer_fid_crop64", 2)
+        quality_summary = read_csv(quality / "summary.csv")[0]
+        if (int(quality_summary["num_writers"]) != len(writers)
+                or int(quality_summary["valid_writers"]) != len(writers)
+                or int(quality_summary["fid_writers"]) != len(writers)
+                or int(quality_summary["total_gen"]) != len(queries)
+                or int(quality_summary["total_real"]) != sum(int(row["num_real"]) for row in rows)):
+            raise ValueError(f"quality/{folder}: incomplete summary coverage")
+        real_references[folder] = {row["writer"]: (row["num_real"], row["real_sha256"]) for row in rows}
+    if real_references["clean"] != real_references["inkshield"]:
+        raise ValueError("Clean and InkShield quality evaluations used different real reference images")
 
 
 def metric(summary, key, decimals, scale=1):
@@ -174,15 +249,20 @@ def main():
     subset.add_argument("--output", type=Path, required=True)
     images = commands.add_parser("check-images")
     images.add_argument("--generated", type=Path, required=True)
-    for command in [subset, images]:
+    images.add_argument("--decode", action="store_true", help="Fully decode each expected image")
+    summarize = commands.add_parser("summarize")
+    for command in [subset, images, summarize]:
         command.add_argument("--limit-writers", type=int, choices=range(1, 162), default=161, metavar="1–161")
         command.add_argument("--limit-words", type=int, choices=range(1, 81), default=80, metavar="1–80")
-    summarize = commands.add_parser("summarize")
     summarize.add_argument("--evaluation", type=Path, required=True)
-    summarize.add_argument("--check-paper", action="store_true")
+    summarize.add_argument("--strict-coverage", action="store_true", help="Validate the per-image and per-writer evidence of a new evaluation")
+    summarize.add_argument("--check-paper", action="store_true", help="Compare the Clean and InkShield rows with the frozen published values")
     args = parser.parse_args()
 
     if args.command == "summarize":
+        if args.strict_coverage:
+            refs, _, _, words = protocol(args.manifests)
+            check_evaluation_coverage(args.evaluation, refs[:args.limit_writers], words[:args.limit_words])
         rows = list(table_rows(args.evaluation))
         writer = csv.DictWriter(sys.stdout, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
@@ -208,7 +288,7 @@ def main():
     elif args.command == "subset":
         use_subset(refs, gallery, targets, words, args.limit_writers, args.limit_words, args.output)
     else:
-        check_images(args.generated, refs, words, args.limit_writers, args.limit_words)
+        check_images(args.generated, refs, words, args.limit_writers, args.limit_words, args.decode)
 
 
 if __name__ == "__main__":

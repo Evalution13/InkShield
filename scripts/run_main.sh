@@ -57,5 +57,4 @@ if [[ "$MODE" == reproduce ]]; then
   bash "${ROOT}/scripts/run_generation.sh" inkshield
 fi
 bash "${ROOT}/scripts/run_evaluation.sh"
-"$PYTHON_BIN" -m inkshield.table1 summarize --evaluation "$RUN_ROOT/evaluation" > "$RUN_ROOT/table1.csv"
 printf 'Table 1 CSV: %s\n' "$RUN_ROOT/table1.csv"

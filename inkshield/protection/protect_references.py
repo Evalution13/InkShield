@@ -8,6 +8,7 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
+from PIL import Image
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -342,17 +343,9 @@ def attack_one_image(model, clean, opt, image_path=None, input_root=None, contex
         if opt.diffusion_weight != 0:
             model.zero_grad(set_to_none=True)
 
-    with torch.no_grad():
-        delta = adv - clean
-        adv_laplace = base.laplace_tensor(adv)
-        stats = perturbation_stats(clean, adv, masks)
-        lpips_full = lpips_value(clean, adv, lpips_model, None)
-        lpips_masked = lpips_value(clean, adv, lpips_model, attack_mask)
-
     return {
         "adv": adv,
-        "delta": delta,
-        "laplace": adv_laplace,
+        "masks": masks,
         "target_writer": target_writer,
         "target_image": str(target_image),
         "style_distance": last_style_distance,
@@ -362,9 +355,28 @@ def attack_one_image(model, clean, opt, image_path=None, input_root=None, contex
         "clean_low_similarity": last_clean_low_similarity,
         "clean_high_similarity": last_clean_high_similarity,
         "diffusion_loss": last_diffusion_loss,
-        "lpips": lpips_full,
-        "lpips_masked": lpips_masked,
-        **stats,
+    }
+
+
+def validate_reference_image(path):
+    if path.suffix.lower() != ".png":
+        raise ValueError(f"Protection requires a lossless PNG reference: {path}")
+    with Image.open(path) as image:
+        if image.format != "PNG":
+            raise ValueError(f"Protection requires a lossless PNG reference: {path}")
+        base.reference_dimensions(*image.size, str(path))
+
+
+@torch.no_grad()
+def save_reference_outputs(clean, adv, masks, lpips_model, protected_path, laplace_path, delta_path):
+    base.save_grayscale_tensor(adv, protected_path)
+    protected = base.load_grayscale_image(protected_path, clean.device)
+    base.save_laplace_tensor(base.laplace_tensor(protected), laplace_path)
+    base.save_delta_visual(protected - clean, delta_path)
+    return {
+        **perturbation_stats(clean, protected, masks),
+        "lpips": lpips_value(clean, protected, lpips_model),
+        "lpips_masked": lpips_value(clean, protected, lpips_model, masks.attack),
     }
 
 
@@ -409,6 +421,10 @@ def main(opt):
             input_root, image_paths = base.sample_images(opt)
         if not image_paths:
             raise ValueError(f"No images found under {input_root}")
+        if opt.resize_height not in (0, base.iam_height):
+            raise ValueError(f"Protection requires IAM reference height {base.iam_height}")
+        for image_path in image_paths:
+            validate_reference_image(image_path)
         local_image_paths = image_paths[rank::world_size]
 
         target_style_root = resolve_target_style_root(opt.target_style_root, input_root, opt.split)
@@ -456,15 +472,16 @@ def main(opt):
 
         rows = []
         for index, image_path in enumerate(local_image_paths, start=1):
-            clean = base.load_grayscale_image(image_path, device, opt.resize_height)
+            clean = base.load_grayscale_image(image_path, device)
             result = attack_one_image(model, clean, opt, image_path=image_path, input_root=input_root, context=context)
 
             rel_path = image_path.relative_to(input_root)
             source_writer = base.writer_from_path(image_path, input_root)
             target_row = target_pool.get(source_writer, {})
-            base.save_grayscale_tensor(result["adv"], adv_dir / rel_path)
-            base.save_laplace_tensor(result["laplace"], laplace_dir / rel_path)
-            base.save_delta_visual(result["delta"], delta_dir / rel_path)
+            result.update(save_reference_outputs(
+                clean, result["adv"], result["masks"], context["lpips_model"],
+                adv_dir / rel_path, laplace_dir / rel_path, delta_dir / rel_path,
+            ))
 
             rows.append(
                 {

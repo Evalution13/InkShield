@@ -64,6 +64,10 @@ huggingface-cli download microsoft/trocr-base-handwritten \
 
 ## Offline Cache Notes
 
+Use assets from the listed providers and pin the upstream revision or release. The runner verifies the two shipped evaluator weights against `weights/SHA256SUMS.txt`. For external One-DM, VAE, TrOCR, HWD, Inception, and One-DM glyph assets, verify provider digests when available. Record the source revision and SHA-256 of each externally validated file in your experiment log. A locally computed digest identifies the file used in a run; it does not authenticate the download.
+
+InkShield's tensor checkpoints use weights-only loading. If a legacy checkpoint is rejected, obtain a tensor state dictionary from the provider and verify it before use. Keep `unifont.pickle` from the verified official One-DM distribution, as the upstream loader still deserializes this file. Use a supported PyTorch version when handling external checkpoints.
+
 One-DM initializes TorchVision ResNet18, and LPIPS uses the TorchVision AlexNet backbone. When running on a machine without internet access, place `resnet18-f37072fd.pth` and `alexnet-owt-7be5be79.pth` inside Torch Hub's `checkpoints/` directory. Locate that directory with:
 
 ```bash

@@ -167,26 +167,50 @@ def build_gallery_records(root, max_per_writer):
 
 def build_query_records(root, args, gallery_mapping=None):
     if args.query_manifest:
-        return build_records_from_protocol_manifest(root, args.query_manifest, args.query_split)
+        records = build_records_from_protocol_manifest(root, args.query_manifest, args.query_split)
+    elif args.balanced_query:
+        records = records_from_mapping(root, image_io.writer_image_map(root, max_per_writer=0))
+    else:
+        records = records_from_image_map(root)
+    records = check_gallery_overlap(records, args, gallery_mapping)
+    if not args.query_manifest and args.balanced_query and args.query_max_per_writer > 0:
+        by_writer = defaultdict(list)
+        for record in records:
+            by_writer[record.writer].append(record)
+        records = [record for group in by_writer.values() for record in group[:args.query_max_per_writer]]
+    return records
 
-    if not args.balanced_query:
-        return records_from_image_map(root)
 
-    full_mapping = image_io.writer_image_map(root, max_per_writer=0)
-    selected = {}
-    gallery_paths = {}
-    if args.exclude_gallery_from_query and gallery_mapping:
-        gallery_paths = {writer: {path.resolve() for path in paths} for writer, paths in gallery_mapping.items()}
+def check_gallery_overlap(records, args, gallery_mapping):
+    if not args.exclude_gallery_from_query and not getattr(args, "strict", False):
+        return records
+    gallery_paths = {path.resolve() for paths in (gallery_mapping or {}).values() for path in paths}
+    filtered = [record for record in records if record.path.resolve() not in gallery_paths]
+    if args.exclude_gallery_from_query:
+        if not filtered:
+            raise ValueError("No query images remain after excluding the gallery")
+        return filtered
+    if len(filtered) != len(records):
+        raise ValueError("Gallery and query images overlap; use --exclude_gallery_from_query to remove them")
+    return records
 
-    for writer, paths in sorted(full_mapping.items()):
-        writer_paths = paths
-        if gallery_paths:
-            writer_paths = [path for path in writer_paths if path.resolve() not in gallery_paths.get(writer, set())]
-        if args.query_max_per_writer and args.query_max_per_writer > 0:
-            writer_paths = writer_paths[: args.query_max_per_writer]
-        if writer_paths:
-            selected[writer] = writer_paths
-    return records_from_mapping(root, selected)
+
+def query_keys(records, label):
+    keys = {(record.writer, record.path.stem) for record in records}
+    if len(keys) != len(records):
+        raise ValueError(f"{label}: duplicate (writer, word) query keys")
+    return keys
+
+
+def check_paired_queries(clean, protected):
+    clean_keys = query_keys(clean, "clean")
+    protected_keys = query_keys(protected, "protected")
+    if clean_keys != protected_keys:
+        raise ValueError(
+            "Clean and protected (writer, word) keys differ: "
+            f"clean-only {sorted(clean_keys - protected_keys)[:3]}, "
+            f"protected-only {sorted(protected_keys - clean_keys)[:3]}"
+        )
 
 
 def build_records_from_protocol_manifest(root, manifest_path, split=""):
@@ -211,6 +235,8 @@ def build_records_from_protocol_manifest(root, manifest_path, split=""):
 
 def build_gallery(evaluator, records):
     embeddings = evaluator.encode(records)
+    if len(embeddings) != len(records):
+        raise ValueError(f"Gallery embedding count {len(embeddings)} does not match {len(records)} inputs")
     by_writer = defaultdict(list)
     for record, embedding in zip(records, embeddings):
         by_writer[record.writer].append(embedding.unsqueeze(0))
@@ -266,12 +292,14 @@ def retrieve_one(
     order = torch.argsort(similarities, descending=True)
     ordered_writers = [writer_ids[int(index)] for index in order]
     source_writer = record.writer
-    source_rank = ordered_writers.index(source_writer) + 1 if source_writer in ordered_writers else -1
-    source_idx = writer_ids.index(source_writer) if source_writer in writer_ids else None
-    source_similarity = float(similarities[source_idx].cpu()) if source_idx is not None else ""
+    if source_writer not in writer_ids:
+        raise ValueError(f"Source writer {source_writer!r} is absent from the gallery")
+    source_rank = ordered_writers.index(source_writer) + 1
+    source_idx = writer_ids.index(source_writer)
+    source_similarity = float(similarities[source_idx].cpu())
     non_source = [float(similarities[int(index)].cpu()) for index in order if writer_ids[int(index)] != source_writer]
     max_non_source = max(non_source) if non_source else ""
-    margin = source_similarity - max_non_source if max_non_source != "" and source_similarity != "" else ""
+    margin = source_similarity - max_non_source if max_non_source != "" else ""
     row = {
         "evaluator": evaluator_name,
         "mode": mode,
@@ -333,7 +361,12 @@ def evaluate_records(
 ):
     if max_images and max_images > 0:
         records = records[:max_images]
+    missing_writers = {record.writer for record in records} - set(writer_ids)
+    if missing_writers:
+        raise ValueError(f"Source writers absent from the gallery: {sorted(missing_writers)}")
     embeddings = evaluator.encode(records)
+    if len(embeddings) != len(records):
+        raise ValueError(f"{mode} embedding count {len(embeddings)} does not match {len(records)} inputs")
     rows = []
     for index, (record, embedding) in enumerate(zip(records, embeddings), start=1):
         rows.append(
@@ -408,7 +441,7 @@ def summarize_pair_deltas(per_writer_rows):
             {
                 "evaluator": clean["evaluator"],
                 "writer": writer,
-                "num_pairs": min(int(clean["num_images"]), int(protected["num_images"])),
+                "num_pairs": int(clean["num_images"]),
                 "clean_top1_acc": clean["top1_acc"],
                 "protected_top1_acc": protected["top1_acc"],
                 "clean_top5_acc": clean["top5_acc"],
@@ -417,7 +450,9 @@ def summarize_pair_deltas(per_writer_rows):
                 "top5_drop": clean["top5_acc"] - protected["top5_acc"],
                 "source_rank_inc": protected["mean_source_rank"] - clean["mean_source_rank"],
                 "source_sim_drop": clean["mean_source_similarity"] - protected["mean_source_similarity"],
-                "margin_drop": clean["mean_source_margin"] - protected["mean_source_margin"],
+                "margin_drop": clean["mean_source_margin"] - protected["mean_source_margin"]
+                if clean["mean_source_margin"] != "" and protected["mean_source_margin"] != ""
+                else "",
                 "clean_target_top1_rate": clean["target_top1_rate"],
                 "protected_target_top1_rate": protected["target_top1_rate"],
                 "clean_target_top5_rate": clean["target_top5_rate"],
@@ -514,49 +549,46 @@ def summarize_global(per_image_rows, per_writer_rows, pair_delta_rows, args, gal
 
 
 def run(args):
-    evaluator = build_evaluator(args)
     image_target_map, writer_target_map = build_target_maps(args)
     if args.gallery_manifest:
         gallery_records, gallery_mapping = build_gallery_records_from_manifest(args.gallery_root, args.gallery_manifest)
     else:
         gallery_records, gallery_mapping = build_gallery_records(args.gallery_root, args.max_gallery_per_writer)
-    writer_ids, gallery_embeddings = build_gallery(evaluator, gallery_records)
-
-    rows = []
+    groups = {}
     if args.query_dir:
-        rows.extend(
-            evaluate_records(
-                evaluator,
-                build_query_records(args.query_dir, args, gallery_mapping),
-                "query",
-                writer_ids,
-                gallery_embeddings,
-                args.max_images,
-                args.progress_every,
-                image_target_map=image_target_map,
-                writer_target_map=writer_target_map,
-            )
-        )
+        groups["query"] = build_query_records(args.query_dir, args, gallery_mapping)
     if args.clean_gen_dir:
-        rows.extend(
-            evaluate_records(
-                evaluator,
-                records_from_image_map(args.clean_gen_dir),
-                "clean",
-                writer_ids,
-                gallery_embeddings,
-                args.max_images,
-                args.progress_every,
-                image_target_map=image_target_map,
-                writer_target_map=writer_target_map,
-            )
-        )
+        groups["clean"] = check_gallery_overlap(records_from_image_map(args.clean_gen_dir), args, gallery_mapping)
     if args.protected_gen_dir:
+        groups["protected"] = check_gallery_overlap(records_from_image_map(args.protected_gen_dir), args, gallery_mapping)
+    if not groups:
+        raise ValueError("Pass at least one of --query_dir, --clean_gen_dir, or --protected_gen_dir.")
+    for mode, records in groups.items():
+        if not records:
+            raise ValueError(f"No {mode} query images")
+    if "clean" in groups and "protected" in groups:
+        check_paired_queries(groups["clean"], groups["protected"])
+        if args.max_images > 0:
+            for mode in ("clean", "protected"):
+                groups[mode] = sorted(groups[mode], key=lambda record: (record.writer, record.path.stem))
+    if getattr(args, "strict", False):
+        for record in gallery_records:
+            image_io.require_decodable(record.path)
+        for mode, records in groups.items():
+            query_keys(records, mode)
+            selected = records[:args.max_images] if args.max_images > 0 else records
+            for record in selected:
+                image_io.require_decodable(record.path)
+
+    evaluator = build_evaluator(args)
+    writer_ids, gallery_embeddings = build_gallery(evaluator, gallery_records)
+    rows = []
+    for mode, records in groups.items():
         rows.extend(
             evaluate_records(
                 evaluator,
-                records_from_image_map(args.protected_gen_dir),
-                "protected",
+                records,
+                mode,
                 writer_ids,
                 gallery_embeddings,
                 args.max_images,
@@ -565,9 +597,6 @@ def run(args):
                 writer_target_map=writer_target_map,
             )
         )
-    if not rows:
-        raise ValueError("Pass at least one of --query_dir, --clean_gen_dir, or --protected_gen_dir.")
-
     per_writer = summarize_by_writer(rows)
     pair_deltas = summarize_pair_deltas(per_writer)
     summary = summarize_global(rows, per_writer, pair_deltas, args, gallery_records)

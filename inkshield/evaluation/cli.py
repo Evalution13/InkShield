@@ -82,6 +82,7 @@ def parse_args():
         action="store_true",
         help="When query_dir and gallery_root overlap, remove selected gallery images from the query set.",
     )
+    mimicry.add_argument("--strict", action="store_true", help="Require decodable, disjoint gallery and query inputs.")
 
     mimicry.add_argument("--hwd_root", default="generation/HWD-main")
     mimicry.add_argument("--hwd_height", type=int, default=32)
@@ -155,6 +156,7 @@ def parse_args():
     content.add_argument("--ocr_backend", choices=["trocr", "filename_echo"], default="trocr")
     content.add_argument("--trocr_path", default="microsoft/trocr-base-handwritten")
     content.add_argument("--local_files_only", action="store_true")
+    content.add_argument("--strict", action="store_true", help="Reject missing or unreadable OCR inputs.")
     content.add_argument("--device", default="cuda")
     content.add_argument("--batch_size", type=int, default=16)
     content.add_argument("--max_images", type=int, default=0)
@@ -171,6 +173,7 @@ def parse_args():
     quality.add_argument("--output_dir", required=True)
     quality.add_argument("--device", default="cuda")
     quality.add_argument("--batch_size", type=int, default=32)
+    quality.add_argument("--strict", action="store_true", help="Require complete inputs and all Table 1 quality metrics.")
     quality.add_argument("--max_writers", type=int, default=0)
     quality.add_argument("--max_images_per_writer", type=int, default=0)
     quality.add_argument("--height", type=int, default=32)

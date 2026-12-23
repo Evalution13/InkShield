@@ -1,6 +1,7 @@
 import random
 from torch.utils.data import Dataset
 import os
+import warnings
 import torch
 import numpy as np
 import pickle
@@ -27,6 +28,14 @@ generate_type = {'iv_s':['train', str(LOCAL_DATA_DIR / 'in_vocab.subset.tro.37')
 # define the letters and the width of style image
 letters = '_Only thewigsofrcvdampbkuq.A-210xT5\'MDL,RYHJ"ISPWENj&BC93VGFKz();#:!7U64Q8?+*ZX/%'
 style_len = 352
+iam_height = 64
+
+
+def reference_dimensions(width, height, label, *, warn_crop=True):
+    if height != iam_height:
+        raise ValueError(f"{label}: expected IAM reference height {iam_height}, got {width}x{height}")
+    if warn_crop and width > style_len:
+        warnings.warn(f"{label}: One-DM keeps {style_len}/{width} columns (crops {width - style_len} on the right)", stacklevel=2)
 
 """prepare the IAM dataset for training"""
 class IAMDataset(Dataset):
@@ -175,15 +184,11 @@ class IAMDataset(Dataset):
 
             target[idx, :len(transcr[idx])] = torch.Tensor([self.letter2index[t] for t in transcr[idx]])
             
-            try:
-                if max_s_width < self.style_len:
-                    style_ref[idx, :, :, 0:item['style'].shape[2]] = item['style']
-                    laplace_ref[idx, :, :, 0:item['laplace'].shape[2]] = item['laplace']
-                else:
-                    style_ref[idx, :, :, 0:item['style'].shape[2]] = item['style'][:, :, :self.style_len]
-                    laplace_ref[idx, :, :, 0:item['laplace'].shape[2]] = item['laplace'][:, :, :self.style_len]
-            except:
-                print('style', item['style'].shape)
+            if item['style'].shape != item['laplace'].shape:
+                raise ValueError(f"Style/Laplace size mismatch for {item['image_name']}")
+            width = min(item['style'].shape[2], max_s_width)
+            style_ref[idx, :, :, :width] = item['style'][:, :, :width]
+            laplace_ref[idx, :, :, :width] = item['laplace'][:, :, :width]
 
         wid = torch.tensor([item['wid'] for item in batch])
         content_ref = 1.0 - content_ref # invert the image
@@ -205,16 +210,21 @@ class Random_StyleIAMDataset(IAMDataset):
     
     def get_style_ref(self, wr_id): # Choose the style image whose length exceeds 32 pixels
         style_list = os.listdir(os.path.join(self.style_path, wr_id))
+        if not style_list:
+            raise ValueError(f"No style images for writer {wr_id}")
         random.shuffle(style_list)
         for index in range(len(style_list)):
             style_ref = style_list[index]
 
             style_image = cv2.imread(os.path.join(self.style_path, wr_id, style_ref), flags=0)
-            laplace_image = cv2.imread(os.path.join(self.laplace_path, wr_id, style_ref), flags=0)
+            if style_image is None:
+                raise ValueError(f"Cannot decode style image {wr_id}/{style_ref}")
             if style_image.shape[1] > 128:
                 break
-            else:
-                continue
+        laplace_image = cv2.imread(os.path.join(self.laplace_path, wr_id, style_ref), flags=0)
+        if laplace_image is None or style_image.shape != laplace_image.shape:
+            raise ValueError(f"Missing, unreadable, or mismatched Laplace image {wr_id}/{style_ref}")
+        reference_dimensions(style_image.shape[1], style_image.shape[0], f"{wr_id}/{style_ref}")
         style_image = style_image/255.0
         laplace_image = laplace_image/255.0
         return style_image, laplace_image
@@ -239,16 +249,12 @@ class Random_StyleIAMDataset(IAMDataset):
         laplace_ref = torch.zeros([len(batch), batch[0]['laplace'].shape[0], batch[0]['laplace'].shape[1], max_s_width], dtype=torch.float32)
         wid_list = []
         for idx, item in enumerate(batch):
-            try:
-                if max_s_width < self.style_len:
-                    style_ref[idx, :, :, 0:item['style'].shape[2]] = item['style']
-                    laplace_ref[idx, :, :, 0:item['laplace'].shape[2]] = item['laplace']
-                else:
-                    style_ref[idx, :, :, 0:item['style'].shape[2]] = item['style'][:, :, :self.style_len]
-                    laplace_ref[idx, :, :, 0:item['laplace'].shape[2]] = item['laplace'][:, :, :self.style_len]
-                wid_list.append(item['wid'])
-            except:
-                print('style', item['style'].shape)
+            if item['style'].shape != item['laplace'].shape:
+                raise ValueError(f"Style/Laplace size mismatch for writer {item['wid']}")
+            width = min(item['style'].shape[2], max_s_width)
+            style_ref[idx, :, :, :width] = item['style'][:, :, :width]
+            laplace_ref[idx, :, :, :width] = item['laplace'][:, :, :width]
+            wid_list.append(item['wid'])
         
         return {'style':style_ref, 'laplace':laplace_ref,'wid':wid_list}
 

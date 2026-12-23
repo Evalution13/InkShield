@@ -5,6 +5,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
+from inkshield.checkpoint_io import load_checkpoint
 from inkshield.evaluation.deepwriter import data as deepwriter_data
 from inkshield.evaluation.deepwriter.models import build_model, embed_deterministic_strips
 from inkshield.evaluation.mimicry.evaluators.base import WriterEvaluator
@@ -33,7 +34,7 @@ class DeepWriterEvaluator(WriterEvaluator):
         if device.startswith("cuda") and not torch.cuda.is_available():
             device = "cpu"
         self.device = torch.device(device)
-        payload = torch.load(self.ckpt, map_location="cpu")
+        payload = load_checkpoint(self.ckpt)
         config = payload.get("config") or self.read_sidecar_config()
         self.config = config
         self.architecture = config["architecture"]

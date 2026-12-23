@@ -38,5 +38,5 @@ require_dir() {
 
 check_generation() {
   "$PYTHON_BIN" -m inkshield.table1 check-images --generated "$1" \
-    --limit-writers "$LIMIT_WRITERS" --limit-words "$LIMIT_WORDS"
+    --limit-writers "$LIMIT_WRITERS" --limit-words "$LIMIT_WORDS" "${@:2}"
 }

@@ -16,7 +16,7 @@ def fix_seed(random_seed):
 ### model loads specific parameters (i.e., par) from pretrained_model 
 def load_specific_dict(model, pretrained_model, par):
     model_dict = model.state_dict()
-    pretrained_dict = torch.load(pretrained_model)
+    pretrained_dict = torch.load(pretrained_model, map_location="cpu", weights_only=True)
     if par in list(pretrained_dict.keys())[0]:
         count = len(par) + 1
         pretrained_dict = {k[count:]: v for k, v in pretrained_dict.items() if k[count:] in model_dict}

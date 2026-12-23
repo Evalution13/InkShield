@@ -9,6 +9,8 @@ import torch.distributed as dist
 import torch.nn.functional as F
 from PIL import Image
 
+from inkshield.checkpoint_io import load_checkpoint
+
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 LOCAL_ONEDM_DIR = Path(
@@ -17,7 +19,7 @@ LOCAL_ONEDM_DIR = Path(
 if str(LOCAL_ONEDM_DIR) not in sys.path:
     sys.path.insert(0, str(LOCAL_ONEDM_DIR))
 
-from data_loader.loader import ContentData
+from data_loader.loader import ContentData, iam_height, reference_dimensions
 from models.diffusion import Diffusion
 from models.unet import UNetModel
 from parse_config import assert_and_infer_cfg, cfg, cfg_from_file
@@ -150,7 +152,7 @@ def resize_tensor_height(tensor, resize_height=None):
 def save_grayscale_tensor(tensor, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tensor = tensor.detach().clamp(0.0, 1.0).squeeze().mul(255.0).round().byte().cpu()
+    tensor = tensor.detach().clamp(0.0, 1.0).squeeze(0).squeeze(0).mul(255.0).round().byte().cpu()
     image = Image.frombytes("L", (tensor.shape[1], tensor.shape[0]), tensor.numpy().tobytes())
     image.save(path)
 
@@ -158,7 +160,7 @@ def save_grayscale_tensor(tensor, path):
 def save_delta_visual(delta, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    visual = delta.detach().squeeze().abs()
+    visual = delta.detach().squeeze(0).squeeze(0).abs()
     if visual.max() > 0:
         visual = visual / visual.max()
     visual = visual.mul(255.0).round().byte().cpu()
@@ -169,7 +171,7 @@ def save_delta_visual(delta, path):
 def save_laplace_tensor(tensor, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    visual = tensor.detach().clamp(0.0, 1.0).squeeze().mul(255.0).round().byte().cpu()
+    visual = tensor.detach().clamp(0.0, 1.0).squeeze(0).squeeze(0).mul(255.0).round().byte().cpu()
     image = Image.frombytes("L", (visual.shape[1], visual.shape[0]), visual.numpy().tobytes())
     image.save(path)
 
@@ -198,7 +200,7 @@ def build_model(opt, device):
         context_dim=cfg.MODEL.EMB_DIM,
     ).to(device)
 
-    state_dict = torch.load(str(Path(opt.one_dm).resolve()), map_location="cpu")
+    state_dict = load_checkpoint(Path(opt.one_dm).resolve())
     if any(key.startswith("module.") for key in state_dict):
         state_dict = {key.removeprefix("module."): value for key, value in state_dict.items()}
     model.load_state_dict(state_dict)

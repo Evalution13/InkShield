@@ -4,6 +4,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
+from inkshield.checkpoint_io import load_checkpoint
 from inkshield.evaluation.mimicry.evaluators.base import WriterEvaluator
 from inkshield.evaluation.supervised_cnn.data import image_transform, load_image
 from inkshield.evaluation.supervised_cnn.models import build_model
@@ -31,7 +32,7 @@ class SupervisedCNNEvaluator(WriterEvaluator):
         if device.startswith("cuda") and not torch.cuda.is_available():
             device = "cpu"
         self.device = torch.device(device)
-        payload = torch.load(self.ckpt, map_location="cpu")
+        payload = load_checkpoint(self.ckpt)
         self.config = payload["config"]
         self.batch_size = batch_size
         self.model = build_model(

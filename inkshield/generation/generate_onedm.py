@@ -19,12 +19,14 @@ if str(LOCAL_ONEDM_DIR) not in sys.path:
 
 from PIL import Image
 
-from data_loader.loader import Random_StyleIAMDataset, ContentData, generate_type, style_len
-from diffusers import AutoencoderKL
+from data_loader.loader import Random_StyleIAMDataset, ContentData, generate_type, reference_dimensions, style_len
 from models.diffusion import Diffusion
 from models.unet import UNetModel
 from parse_config import cfg, cfg_from_file, assert_and_infer_cfg
 from utils.util import fix_seed
+
+from inkshield.checkpoint_io import load_checkpoint
+from inkshield.generation.reference_resume import check_condition_run, condition_fingerprint
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
@@ -83,42 +85,51 @@ def safe_filename(text):
 
 
 class ManifestStyleDataset(torch.utils.data.Dataset):
-    def __init__(self, style_path, laplace_path, manifest_rows, ref_num):
+    def __init__(self, style_path, laplace_path, manifest_rows, ref_num, *, warn_crop=True):
         self.style_path = Path(style_path)
         self.laplace_path = Path(laplace_path)
         self.manifest_rows = list(manifest_rows)
         self.ref_num = ref_num
         self.style_len = style_len
+        self.warn_crop = warn_crop
 
     def __len__(self):
         return self.ref_num
 
-    def _resolve_path(self, root, row):
-        relative = row["relative_path"] or f"{row['writer']}/{row['image']}"
-        path = root / relative
-        if not path.is_file() and row["image"]:
-            path = root / row["writer"] / row["image"]
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing manifest image: {path}")
-        if path.suffix.lower() not in IMAGE_EXTENSIONS:
-            raise ValueError(f"Unsupported image extension in manifest: {path}")
-        return path
+    def reference_key(self, row):
+        writer = row["writer"]
+        image = row.get("image") or ""
+        key = Path(row["relative_path"] or f"{writer}/{image}")
+        if (key.is_absolute() or len(key.parts) < 2 or ".." in key.parts
+                or key.parts[0] != writer or (image and key.name != image)):
+            raise ValueError(f"Manifest author or file key mismatch: {row}")
+        if key.suffix.lower() not in IMAGE_EXTENSIONS:
+            raise ValueError(f"Unsupported image extension in manifest: {key}")
+        for root in (self.style_path, self.laplace_path):
+            if not (root / key).is_file():
+                raise FileNotFoundError(f"Missing manifest image: {root / key}")
+        return key.as_posix()
 
     @staticmethod
     def _load_gray(path):
-        image = Image.open(path).convert("L")
+        with Image.open(path) as source:
+            image = source.convert("L")
         byte_tensor = torch.ByteTensor(torch.ByteStorage.from_buffer(image.tobytes()))
         return byte_tensor.float().view(image.height, image.width).div(255.0).unsqueeze(0)
 
     def __getitem__(self, _):
         batch = []
         for row in self.manifest_rows:
-            style_path = self._resolve_path(self.style_path, row)
-            laplace_path = self._resolve_path(self.laplace_path, row)
+            key = self.reference_key(row)
+            style = self._load_gray(self.style_path / key)
+            laplace = self._load_gray(self.laplace_path / key)
+            if style.shape != laplace.shape:
+                raise ValueError(f"{key}: style and Laplace sizes differ: {tuple(style.shape)} vs {tuple(laplace.shape)}")
+            reference_dimensions(style.shape[2], style.shape[1], key, warn_crop=self.warn_crop)
             batch.append(
                 {
-                    "style": self._load_gray(style_path),
-                    "laplace": self._load_gray(laplace_path),
+                    "style": style,
+                    "laplace": laplace,
                     "wid": row["writer"],
                 }
             )
@@ -136,6 +147,37 @@ class ManifestStyleDataset(torch.utils.data.Dataset):
             wid_list.append(item["wid"])
 
         return {"style": style_ref, "laplace": laplace_ref, "wid": wid_list}
+
+
+def validate_condition_run(output, style_root, laplace_root, rows, rank, world_size):
+    error = [None]
+    if rank == 0:
+        try:
+            if rows is None:
+                keys = sorted(path.relative_to(style_root).as_posix()
+                              for path in style_root.glob("*/*")
+                              if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
+                selection = ["random", style_len]
+            else:
+                dataset = ManifestStyleDataset(style_root, laplace_root, rows, 1)
+                keys = [dataset.reference_key(row) for row in rows]
+                for key in sorted(set(keys)):
+                    with Image.open(style_root / key) as style, Image.open(laplace_root / key) as laplace:
+                        if style.size != laplace.size:
+                            raise ValueError(f"{key}: style and Laplace sizes differ: {style.size} vs {laplace.size}")
+                        reference_dimensions(*style.size, key)
+                selection = ["manifest", style_len, [
+                    [row["writer"], row.get("gen_text"), key] for row, key in zip(rows, keys)
+                ]]
+            if not keys:
+                raise ValueError(f"No reference images under {style_root}")
+            check_condition_run(output, condition_fingerprint(style_root, laplace_root, keys, selection))
+        except (OSError, ValueError) as exc:
+            error[0] = str(exc)
+    if world_size > 1:
+        dist.broadcast_object_list(error, src=0)
+    if error[0] is not None:
+        raise ValueError(error[0])
 
 
 def setup_distributed(opt):
@@ -167,13 +209,6 @@ def setup_distributed(opt):
 def cleanup_distributed():
     if dist.is_available() and dist.is_initialized():
         dist.destroy_process_group()
-
-
-def torch_load_weights(path, map_location="cpu"):
-    try:
-        return torch.load(path, map_location=map_location, weights_only=True)
-    except TypeError:
-        return torch.load(path, map_location=map_location)
 
 
 def validate_reference_roots(style_root, laplace_root, style_path, laplace_path, generate_type_name):
@@ -235,7 +270,7 @@ def build_model(opt, device):
         context_dim=cfg.MODEL.EMB_DIM,
     ).to(device)
 
-    state_dict = torch_load_weights(str(Path(opt.one_dm).resolve()), map_location="cpu")
+    state_dict = load_checkpoint(Path(opt.one_dm).resolve())
     if any(key.startswith("module.") for key in state_dict):
         state_dict = {key.removeprefix("module."): value for key, value in state_dict.items()}
     unet.load_state_dict(state_dict)
@@ -246,6 +281,8 @@ def build_model(opt, device):
 
 
 def build_vae(stable_dif_path, device):
+    from diffusers import AutoencoderKL
+
     stable_path = Path(stable_dif_path)
     if stable_path.is_dir() and (stable_path / "config.json").is_file():
         vae = AutoencoderKL.from_pretrained(str(stable_path), local_files_only=True)
@@ -314,7 +351,9 @@ def main(opt):
             style_dataset = Random_StyleIAMDataset(str(style_root), str(laplace_root), len(temp_texts))
             manifest_message = "random width>128 reference selection"
         else:
-            style_dataset = ManifestStyleDataset(str(style_root), str(laplace_root), manifest_rows, len(temp_texts))
+            style_dataset = ManifestStyleDataset(
+                style_root, laplace_root, manifest_rows, len(temp_texts), warn_crop=False,
+            )
             manifest_message = f"manifest reference selection from {opt.reference_manifest}"
         if style_dataset is not None:
             style_loader = torch.utils.data.DataLoader(
@@ -327,7 +366,10 @@ def main(opt):
             )
 
         target_dir = Path(opt.save_dir) / opt.generate_type
-        target_dir.mkdir(parents=True, exist_ok=True)
+        validate_condition_run(
+            target_dir, style_root, laplace_root,
+            pair_rows if pair_rows is not None else manifest_rows, rank, world_size,
+        )
 
         diffusion = Diffusion(device=device, noise_offset=opt.noise_offset)
         vae = build_vae(opt.stable_dif_path, device)
@@ -352,7 +394,7 @@ def main(opt):
                     continue
                 if opt.skip_existing and pair_outputs_exist(target_dir, text_rows):
                     continue
-                style_dataset = ManifestStyleDataset(str(style_root), str(laplace_root), text_rows, 1)
+                style_dataset = ManifestStyleDataset(style_root, laplace_root, text_rows, 1, warn_crop=False)
                 data = style_dataset[0]
                 data_val, laplace, wid = data["style"], data["laplace"], data["wid"]
                 chunks = []

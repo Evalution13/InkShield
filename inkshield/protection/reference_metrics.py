@@ -38,8 +38,9 @@ def masked_mean_abs(delta: torch.Tensor, mask: torch.Tensor) -> float:
 
 
 def masked_energy_ratio(delta: torch.Tensor, mask: torch.Tensor) -> float:
-    total = delta.abs().sum().clamp_min(1e-12)
-    return float((delta.abs() * mask).sum().div(total).detach().cpu())
+    energy = delta.square()
+    total = energy.sum().clamp_min(1e-12)
+    return float((energy * mask).sum().div(total).detach().cpu())
 
 
 def perturbation_stats(clean: torch.Tensor, adv: torch.Tensor, masks) -> Dict[str, float]:
@@ -75,9 +76,13 @@ def build_lpips_model(enabled: bool, net: str, device: torch.device):
     return model
 
 
-def lpips_input(image: torch.Tensor, mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+def lpips_input(image: torch.Tensor, mask: Optional[torch.Tensor] = None, min_size: int = 0) -> torch.Tensor:
     if mask is not None:
         image = image * mask + (1.0 - mask)
+    height, width = image.shape[-2:]
+    dh, dw = max(0, min_size - height), max(0, min_size - width)
+    if dh or dw:
+        image = F.pad(image, (dw // 2, dw - dw // 2, dh // 2, dh - dh // 2), value=1.0)
     image = image.repeat(1, 3, 1, 1)
     return image.mul(2.0).sub(1.0)
 
@@ -85,7 +90,10 @@ def lpips_input(image: torch.Tensor, mask: Optional[torch.Tensor] = None) -> tor
 def lpips_loss(clean: torch.Tensor, adv: torch.Tensor, model, mask: Optional[torch.Tensor] = None) -> torch.Tensor:
     if model is None:
         return clean.new_tensor(0.0)
-    return model(lpips_input(clean, mask), lpips_input(adv, mask)).mean()
+    if clean.shape != adv.shape:
+        raise ValueError(f"LPIPS image sizes differ: {tuple(clean.shape)} vs {tuple(adv.shape)}")
+    min_size = 32 if getattr(model, "pnet_type", "alex") == "alex" else 0
+    return model(lpips_input(clean, mask, min_size), lpips_input(adv, mask, min_size)).mean()
 
 
 def lpips_value(clean: torch.Tensor, adv: torch.Tensor, model, mask: Optional[torch.Tensor] = None) -> float:

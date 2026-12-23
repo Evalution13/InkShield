@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 from PIL import Image
 
-from inkshield.evaluation.common import reporting
+from inkshield.evaluation.common import image_io, reporting
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
@@ -323,12 +323,23 @@ def run(args) -> None:
                 }
             )
 
+    if getattr(args, "strict", False):
+        if missing:
+            raise ValueError(f"Missing OCR image {missing[0]['path']} ({len(missing)} missing)")
+        keys = {(record["writer"], record["relative_path"]) for record in existing}
+        if len(keys) != len(existing):
+            raise ValueError("Duplicate OCR image keys")
+        for record in existing:
+            image_io.require_decodable(record["path"])
+
     backend = build_backend(args)
     rows = []
     batch_size = max(1, args.batch_size)
     for start in range(0, len(existing), batch_size):
         batch = existing[start : start + batch_size]
         preds = backend.predict(batch)
+        if len(preds) != len(batch):
+            raise ValueError(f"OCR returned {len(preds)} predictions for {len(batch)} images")
         for record, pred in zip(batch, preds):
             rows.append(evaluate_record(record, pred, args))
         if args.progress_every and len(rows) % args.progress_every < batch_size:

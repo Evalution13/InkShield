@@ -12,7 +12,7 @@ from PIL import Image
 
 from inkshield.evaluation.common import reporting
 from inkshield.protection.masks import MASK_MODES, build_masks
-from inkshield.protection.reference_metrics import build_lpips_model, lpips_value, psnr, ssim
+from inkshield.protection.reference_metrics import build_lpips_model, lpips_value, masked_energy_ratio, masked_mean_abs, psnr, ssim
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
@@ -166,17 +166,6 @@ def load_grayscale(path: Path, device: torch.device, resize_height: int = 0) -> 
     return tensor.unsqueeze(0).unsqueeze(0).to(device)
 
 
-def masked_mean_abs(delta: torch.Tensor, mask: torch.Tensor) -> float:
-    denom = mask.sum().clamp_min(1.0)
-    return float((delta.abs() * mask).sum().div(denom).detach().cpu())
-
-
-def masked_squared_energy_ratio(delta: torch.Tensor, mask: torch.Tensor) -> float:
-    energy = delta.square()
-    total = energy.sum().clamp_min(1e-12)
-    return float((energy * mask).sum().div(total).detach().cpu())
-
-
 def perturbation_row(clean: torch.Tensor, protected: torch.Tensor, masks, lpips_model) -> dict:
     delta = protected - clean
     numel = delta[0].numel()
@@ -195,10 +184,10 @@ def perturbation_row(clean: torch.Tensor, protected: torch.Tensor, masks, lpips_
         "bg_abs": masked_mean_abs(delta, masks.background),
         "edge_abs": masked_mean_abs(delta, masks.edge),
         "stroke_abs": masked_mean_abs(delta, masks.stroke),
-        "fg_energy_ratio": masked_squared_energy_ratio(delta, masks.foreground),
-        "bg_energy_ratio": masked_squared_energy_ratio(delta, masks.background),
-        "edge_energy_ratio": masked_squared_energy_ratio(delta, masks.edge),
-        "stroke_energy_ratio": masked_squared_energy_ratio(delta, masks.stroke),
+        "fg_energy_ratio": masked_energy_ratio(delta, masks.foreground),
+        "bg_energy_ratio": masked_energy_ratio(delta, masks.background),
+        "edge_energy_ratio": masked_energy_ratio(delta, masks.edge),
+        "stroke_energy_ratio": masked_energy_ratio(delta, masks.stroke),
         "mask_coverage": float(masks.attack.mean().detach().cpu()),
     }
 

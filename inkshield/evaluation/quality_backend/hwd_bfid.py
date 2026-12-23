@@ -11,6 +11,8 @@ from torchvision.models.inception import InceptionA as TorchInceptionA
 from torchvision.models.inception import InceptionC as TorchInceptionC
 from torchvision.models.inception import InceptionE as TorchInceptionE
 
+from inkshield.checkpoint_io import load_checkpoint
+
 from . import core, fid_kid
 
 
@@ -291,6 +293,8 @@ def resize_square(image, size):
 
 def crop_start_square(image):
     width, height = image.size
+    if width < height:
+        return ImageOps.expand(image, (0, 0, height - width, 0), fill="white")
     return image.crop((0, 0, height, height))
 
 
@@ -310,8 +314,10 @@ def pad_batch(images):
 def load_state_dict_from_path_or_url(path_or_url, map_location="cpu"):
     path = Path(path_or_url)
     if path_or_url and path.is_file():
-        return torch.load(path, map_location=map_location)
-    return torch.hub.load_state_dict_from_url(path_or_url, progress=True, map_location=map_location)
+        return load_checkpoint(path, map_location=map_location)
+    return torch.hub.load_state_dict_from_url(
+        path_or_url, progress=True, map_location=map_location, weights_only=True, check_hash=True,
+    )
 
 
 def build_local_hwd_model(device, hwd_weights):
@@ -367,7 +373,7 @@ def patch_inception_weights(inception_weights):
     import inkshield.evaluation.legacy_metrics.inception as inception_module
 
     def load_local_state_dict(_url, progress=True):
-        return torch.load(weights_path, map_location="cpu")
+        return load_checkpoint(weights_path)
 
     inception_module.FID_WEIGHTS_URL = str(weights_path)
     inception_module.load_state_dict_from_url = load_local_state_dict

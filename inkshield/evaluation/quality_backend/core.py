@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+from inkshield.checkpoint_io import load_checkpoint
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
@@ -133,7 +134,7 @@ def build_onedm_model(one_dm, cfg_file, device, code_root=None):
         context_dim=cfg.MODEL.EMB_DIM,
     ).to(device)
 
-    state_dict = torch.load(one_dm, map_location="cpu")
+    state_dict = load_checkpoint(one_dm)
     if any(key.startswith("module.") for key in state_dict):
         state_dict = {key.removeprefix("module."): value for key, value in state_dict.items()}
     model.load_state_dict(state_dict)

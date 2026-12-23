@@ -39,13 +39,19 @@ Each run writes its outputs to `outputs/<RUN_ID>/`, including generated images, 
 
 ## Running Individual Stages
 
-If you only need a specific stage of the pipeline, run the corresponding script from the repository root:
+From the repository root, use the same `RUN_ID` for the stages that exchange outputs:
 
-- **Build decoy target pool**: `RUN_ID=pool_run CARD=0 bash scripts/build_target_pool.sh`
-- **Optimize references**: `RUN_ID=opt_run CARD=0 bash scripts/run_protection.sh`
-- **Generate handwritten words**: `RUN_ID=gen_run CARD=0 bash scripts/run_generation.sh [clean|inkshield]`
-- **Evaluate outputs**: `RUN_ID=eval_run CARD=0 bash scripts/run_evaluation.sh`
-- **Run a single metric suite**: `python -m inkshield.evaluation.cli {mimicry|stealth|content|quality} --help`
+```bash
+export CONFIG=configs/table1.local.env RUN_ID=staged_run CARD=0
+bash scripts/run_generation.sh clean
+bash scripts/run_protection.sh
+bash scripts/run_generation.sh inkshield
+bash scripts/run_evaluation.sh
+```
+
+Clean generation supplies the cached words used in reference optimization. Set `CLEAN_GEN_DIR` to reuse an existing complete cache. The shell scripts read paths and runtime settings from `CONFIG`. Protection hyperparameters are passed by `scripts/run_protection.sh`; `configs/inkshield_p95.yaml` is a protocol reference and is not loaded by that script. For a subset run, use the Quick Start runner to create the subset manifests before running individual stages.
+
+To inspect a newly built decoy pool, run `RUN_ID=pool_run CARD=0 bash scripts/build_target_pool.sh`. This writes a candidate CSV under the run directory. Official runs use the fixed manifest. To inspect a single metric's options, run `python -m inkshield.evaluation.cli <metric> --help`.
 
 ## Re-evaluating Archived Inputs
 
@@ -85,12 +91,14 @@ The repository includes an archived bundle (`artifacts/table1_exact_inputs.zip`,
 
 ## Protocol Notes and Tests
 
-- **Generation defaults**: Seed `1001`, 50 DDIM steps (`eta=0`), conditioned on one reference image per writer with precomputed Laplace inputs.
-- **Evaluation defaults**: Writer retrieval uses an 805-image gallery (5 real images per writer) with batch size `64`. FID uses an SVD-based formulation on centered features when the covariance matrix is rank-deficient.
-- **Unit tests**: Verify the manifests, table assembly, and image-grid checks without requiring a GPU:
+- Generation defaults to seed `1001`, 50 DDIM steps (`eta=0`), and one IAM reference per writer. Protection expects a 64-pixel-high PNG. Generation keeps the leftmost 352 columns of wider references and logs the discarded width. The historical reference assets include three 384-pixel-wide images, with 971 nonzero perturbation pixels in the discarded columns in total.
+- Clean uses the supplied IAM Laplace files. New InkShield runs compute the condition and image statistics from the decoded protected PNG. Start a fresh output directory when reference conditions change. `--skip_existing` requires a matching `reference_conditions.json` in an existing output directory. The check validates reference inputs. RNG state is managed by the existing generation logic.
+- Writer retrieval uses an 805-image gallery (5 real images per writer) with batch size `64`. HWD uses the configured quality batch size. Table 1 averages per-writer `crop64` FID values. FID uses a centered-feature SVD in the low-rank case and requires at least two valid samples per set. Use at least two words per writer for an evaluated subset.
+- `--check-paper` compares the archived Clean and InkShield rows to the 19 published values. Figure 3 uses a shared linear perturbation scale across the five protection methods. Optimization previews use per-image normalization.
+- With `pytest` installed, run the CPU regression tests and original release tests from the repository root.
 
   ```bash
-  python -m unittest discover -s tests -p test_table1_protocol.py
+  CUDA_VISIBLE_DEVICES="" python -m pytest -q -p no:cacheprovider
   ```
 
 See [Configuration](../README.md#configuration) for the full list of environment variables.

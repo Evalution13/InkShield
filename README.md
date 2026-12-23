@@ -116,7 +116,11 @@ RUN_ID=evaluation_run CARD=0 bash scripts/run_main.sh evaluate
 | `evaluation/mimicry/` | ResNet50 and DeepWriter Top-1 / Top-5 | Writer retrieval against a five-image gallery per writer, averaged across writers. |
 | `evaluation/stealth/` | LPIPS, PSNR, SSIM, BgAbs, BgE | Visual similarity and background perturbation between original and optimized reference images. |
 | `evaluation/content/` | Character Error Rate (CER) | Text recognition accuracy on generated words using TrOCR. |
-| `evaluation/quality/` | Handwriting Distance (HWD), FID | Per-writer visual quality compared against real IAM images, averaged across writers. |
+| `evaluation/quality/` | Handwriting Distance (HWD), FID | Table 1 uses per-writer HWD and `crop64` FID against real IAM images, averaged across writers. |
+
+The official evaluation verifies the same author–word query grid in both conditions and checks that both quality evaluations use identical real-reference files. The [published Table 1 reference CSV](expected/paper_table1.csv) contains the Clean and InkShield rows. `inkshield.table1 summarize --check-paper` checks the 19 rounded values in those two rows. Use the [archived inputs](docs/REPRODUCE.md#re-evaluating-archived-inputs) for this comparison. Fresh generation uses Laplace conditions computed from the saved protected PNGs and can produce different scores.
+
+Figure 3 uses one linear perturbation scale across the five protection methods. The per-image perturbation previews written by reference optimization are individually normalized.
 
 To evaluate custom directories or run a single metric suite (`mimicry`, `stealth`, `content`, or `quality`), use the [evaluation CLI](inkshield/evaluation/cli.py):
 
@@ -142,7 +146,7 @@ Configure local asset paths and runtime options in `configs/table1.local.env`:
 Additional configuration references:
 
 - **One-DM architecture**: [`configs/onedm_iam64.yaml`](configs/onedm_iam64.yaml)
-- **Optimization hyperparameters**: [`configs/inkshield_p95.yaml`](configs/inkshield_p95.yaml) and [`scripts/run_protection.sh`](scripts/run_protection.sh)
+- [`scripts/run_protection.sh`](scripts/run_protection.sh) supplies the optimization CLI arguments. [`configs/inkshield_p95.yaml`](configs/inkshield_p95.yaml) documents the protocol.
 - **Dataset and evaluation manifests**: [`manifests/README.md`](manifests/README.md)
 
 ## Project Structure

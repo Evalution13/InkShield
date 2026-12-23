@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -9,7 +10,7 @@ import torch
 from PIL import Image
 
 from inkshield.evaluation.quality_backend import core, fid_kid, hwd_bfid
-from inkshield.evaluation.common import reporting
+from inkshield.evaluation.common import image_io, reporting
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
@@ -19,11 +20,14 @@ PER_WRITER_FIELDS = [
     "writer",
     "num_gen",
     "num_real",
+    "real_sha256",
     "writer_hwd",
     "writer_fid_crop64",
     "writer_kid_crop64",
     "writer_bfid",
     "writer_bkid",
+    "fid_status",
+    "bfid_status",
     "ink_ratio_mean",
     "blank_rate",
     "width_mean",
@@ -51,6 +55,8 @@ SUMMARY_FIELDS = [
     "method",
     "num_writers",
     "valid_writers",
+    "fid_writers",
+    "bfid_writers",
     "total_gen",
     "total_real",
     "mean_writer_hwd",
@@ -180,10 +186,15 @@ class QualityModels:
         # Both FID variants use the same checkpoint. Load it locally before either model is built.
         hwd_bfid.patch_inception_weights(args.inception_weights)
         self.fid_model = fid_kid.build_model(args.fid_dims, device, args.inception_root)
-        if args.local_bfid_backend == "hwd_inception":
-            self.bfid_model = hwd_bfid.build_hwd_inception_model(args.fid_dims, device, args.inception_weights)
-        else:
-            self.bfid_model = fid_kid.build_model(args.fid_dims, device, args.inception_root)
+        self.bfid_model = None
+        self.bfid_error = None
+        try:
+            if args.local_bfid_backend == "hwd_inception":
+                self.bfid_model = hwd_bfid.build_hwd_inception_model(args.fid_dims, device, args.inception_weights)
+            else:
+                self.bfid_model = fid_kid.build_model(args.fid_dims, device, args.inception_root)
+        except Exception as exc:
+            self.bfid_error = str(exc)
 
     def writer_distribution_metrics(self, gen_files, real_files):
         row = {}
@@ -213,6 +224,10 @@ class QualityModels:
             self.device,
             "crop64",
         )
+        if getattr(self.args, "strict", False) and (
+            len(gen_act) != len(gen_files) or len(real_act) != len(real_files)
+        ):
+            raise ValueError("FID feature counts do not match the validated generated and real image counts")
         kid_mean, _, _ = fid_kid.kid(
             real_act,
             gen_act,
@@ -220,9 +235,23 @@ class QualityModels:
             self.args.kid_subset_size,
             self.args.kid_seed,
         )
-        row["writer_fid_crop64"] = fid_kid.fid(real_act, gen_act)
-        row["writer_kid_crop64"] = kid_mean
+        try:
+            row["writer_fid_crop64"] = fid_kid.fid(real_act, gen_act)
+            row["writer_kid_crop64"] = kid_mean
+            row["fid_status"] = "ok"
+        except fid_kid.InsufficientFIDFeatures as exc:
+            row["fid_status"] = f"N/A: {exc}"
 
+        try:
+            if self.bfid_model is None:
+                raise ValueError(self.bfid_error or "BFID model unavailable")
+            row["writer_bfid"], row["writer_bkid"] = self.bfid_metrics(gen_files, real_files)
+            row["bfid_status"] = "ok"
+        except Exception as exc:
+            row["bfid_status"] = f"N/A: {exc}"
+        return row
+
+    def bfid_metrics(self, gen_files, real_files):
         gen_bact = hwd_bfid.bfid_activations(
             gen_files,
             self.bfid_model,
@@ -239,6 +268,10 @@ class QualityModels:
             self.args.fid_dims,
             self.device,
         )
+        if getattr(self.args, "strict", False) and (
+            len(gen_bact) != len(gen_files) or len(real_bact) != len(real_files)
+        ):
+            raise ValueError("BFID feature counts do not match the validated generated and real image counts")
         bkid_mean, _, _ = fid_kid.kid(
             real_bact,
             gen_bact,
@@ -246,10 +279,7 @@ class QualityModels:
             self.args.kid_subset_size,
             self.args.kid_seed,
         )
-        row["writer_bfid"] = fid_kid.fid(real_bact, gen_bact)
-        row["writer_bkid"] = bkid_mean
-
-        return row
+        return fid_kid.fid(real_bact, gen_bact), bkid_mean
 
 
 def shape_summary(shape_rows):
@@ -274,6 +304,8 @@ def writer_row(method, writer, gen_files, real_files, shape_rows):
         "writer_kid_crop64": "",
         "writer_bfid": "",
         "writer_bkid": "",
+        "fid_status": "",
+        "bfid_status": "",
         "status": "ok",
     }
     row.update(shape_summary(shape_rows))
@@ -286,6 +318,8 @@ def summary_row(method, writer_rows):
         "method": method,
         "num_writers": len(writer_rows),
         "valid_writers": len(valid),
+        "fid_writers": sum(reporting.finite_float(row["writer_fid_crop64"]) is not None for row in valid),
+        "bfid_writers": sum(reporting.finite_float(row["writer_bfid"]) is not None for row in valid),
         "total_gen": sum(int(row.get("num_gen") or 0) for row in writer_rows),
         "total_real": sum(int(row.get("num_real") or 0) for row in writer_rows),
         "mean_writer_hwd": reporting.mean(row["writer_hwd"] for row in valid),
@@ -307,12 +341,25 @@ def write_config(path: Path, args):
     path.write_text(json.dumps(vars(args), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def real_reference_digest(paths, root):
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+        file_digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                file_digest.update(block)
+        digest.update(file_digest.digest())
+    return digest.hexdigest()
+
+
 def run(args) -> None:
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     gen_root = Path(args.gen_dir)
     real_root = Path(args.real_dir)
+    strict = getattr(args, "strict", False)
     device = torch.device(args.device if torch.cuda.is_available() and args.device.startswith("cuda") else "cpu")
     models = QualityModels(args, device)
 
@@ -325,10 +372,17 @@ def run(args) -> None:
         real_writer_dir = real_root / writer
         gen_files = image_files(gen_writer_dir, args.max_images_per_writer)
         real_files = image_files(real_writer_dir, args.max_images_per_writer) if real_writer_dir.is_dir() else []
+        if strict:
+            if not gen_files or not real_files:
+                raise ValueError(f"{writer}: expected generated and real reference images")
+            for path in gen_files + real_files:
+                image_io.require_decodable(path)
         shape_rows = [image_shape_row(path, gen_root, args.method_name, writer, args) for path in gen_files]
         per_image_shape.extend(shape_rows)
 
         row = writer_row(args.method_name, writer, gen_files, real_files, shape_rows)
+        if strict:
+            row["real_sha256"] = real_reference_digest(real_files, real_root)
         if not real_writer_dir.is_dir():
             row["status"] = "real folder not found"
             missing.append(
@@ -360,6 +414,8 @@ def run(args) -> None:
         try:
             row.update(models.writer_distribution_metrics(gen_files, real_files))
         except Exception as exc:
+            if strict:
+                raise ValueError(f"{writer}: quality metrics failed: {exc}") from exc
             row["status"] = f"error: {exc}"
             missing.append(
                 {
@@ -372,6 +428,8 @@ def run(args) -> None:
             )
         per_writer.append(row)
 
+    if strict and not per_writer:
+        raise ValueError("No writers found for quality evaluation")
     summary = summary_row(args.method_name, per_writer)
     reporting.write_csv(output_dir / "per_writer_quality.csv", per_writer, PER_WRITER_FIELDS)
     reporting.write_csv(output_dir / "per_image_shape.csv", per_image_shape, PER_IMAGE_SHAPE_FIELDS)
@@ -380,4 +438,11 @@ def run(args) -> None:
     reporting.write_csv(output_dir / "missing.csv", missing, MISSING_FIELDS)
     write_config(output_dir / "config.json", args)
 
+    if strict:
+        incomplete = [
+            row["writer"] for row in per_writer
+            if any(reporting.finite_float(row[key]) is None for key in ("writer_hwd", "writer_fid_crop64"))
+        ]
+        if incomplete:
+            raise ValueError(f"Required Table 1 quality metrics unavailable for writers: {incomplete[:5]}")
     print(f"Wrote WMPE writer-quality evaluation to {output_dir}")

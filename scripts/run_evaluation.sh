@@ -2,8 +2,8 @@
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 
-check_generation "$CLEAN_GEN_DIR"
-check_generation "$PROTECTED_GEN_DIR"
+check_generation "$CLEAN_GEN_DIR" --decode
+check_generation "$PROTECTED_GEN_DIR" --decode
 require_dir "$PROTECTED_REF_ROOT"
 EVAL="$RUN_ROOT/evaluation"
 mkdir -p "$EVAL" "$RUN_ROOT/logs"
@@ -22,7 +22,7 @@ for evaluator in supervised_cnn deepwriter; do
     --gallery_root "$DATA_ROOT/test" --gallery_manifest "$GALLERY_MANIFEST" \
     --clean_gen_dir "$CLEAN_GEN_DIR" --protected_gen_dir "$PROTECTED_GEN_DIR" \
     --target_pool_csv "$TARGET_POOL_CSV" --target_slot far_p95 "${target_metrics[@]}" \
-    --output_dir "$EVAL/mimicry/$evaluator" --device "$DEVICE" "${checkpoint[@]}" \
+    --output_dir "$EVAL/mimicry/$evaluator" --strict --device "$DEVICE" "${checkpoint[@]}" \
     2>&1 | tee "$RUN_ROOT/logs/mimicry_$evaluator.log"
 done
 
@@ -37,9 +37,13 @@ for method in clean inkshield; do
   if [[ "$method" == inkshield ]]; then gen_dir="$PROTECTED_GEN_DIR"; fi
   "$PYTHON_BIN" -m inkshield.evaluation.cli content --gen_dir "$gen_dir" --method_name "$method" \
     --output_dir "$EVAL/content/$method" --ocr_backend trocr --trocr_path "$TROCR_PATH" \
-    --local_files_only --device "$DEVICE" 2>&1 | tee "$RUN_ROOT/logs/content_$method.log"
+    --local_files_only --strict --device "$DEVICE" 2>&1 | tee "$RUN_ROOT/logs/content_$method.log"
   "$PYTHON_BIN" -m inkshield.evaluation.cli quality --gen_dir "$gen_dir" --real_dir "$DATA_ROOT/test" \
-    --method_name "$method" --output_dir "$EVAL/quality/$method" --device "$DEVICE" \
+    --method_name "$method" --output_dir "$EVAL/quality/$method" --strict --device "$DEVICE" \
     --batch_size "$QUALITY_BATCH_SIZE" --hwd_weights "$HWD_WEIGHTS" --inception_weights "$INCEPTION_WEIGHTS" \
     2>&1 | tee "$RUN_ROOT/logs/quality_$method.log"
 done
+
+table1_csv="$("$PYTHON_BIN" -m inkshield.table1 summarize --evaluation "$EVAL" --strict-coverage \
+  --limit-writers "$LIMIT_WRITERS" --limit-words "$LIMIT_WORDS")"
+printf '%s\n' "$table1_csv" > "$RUN_ROOT/table1.csv"

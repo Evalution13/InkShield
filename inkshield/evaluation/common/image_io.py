@@ -1,7 +1,17 @@
 from pathlib import Path
 
+from PIL import Image
+
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"}
+
+
+def require_decodable(path):
+    try:
+        with Image.open(path) as image:
+            image.load()
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Cannot decode image {path}: {exc}") from exc
 
 
 def list_images(root):
